@@ -56,3 +56,24 @@ jobs:
           -o engines/roslyn/bin/Release/net10.0
       - run: npm ci --prefix engines/typescript --ignore-scripts --no-audit --no-fund
       - run: go test -count=1 -tags integration ./internal/roslyn ./internal/typescript ./cmd/omform
+
+  package:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+        with:
+          dotnet-version: 10.0.x
+      - name: Verify the installed macOS arm64 package
+        shell: bash
+        run: |
+          archive=$(bash scripts/package.sh | tee /dev/stderr | tail -n 1)
+          bash tests/package.sh "$archive"
