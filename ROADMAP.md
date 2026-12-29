@@ -24,11 +24,11 @@ Milestones describe outcomes independently of release numbers.
 | M14 · Distributed changes | Pass an existing token through a selected C# call chain and undo all edits together. | Closed · local prototype |
 | M15 · Real-world compatibility | Verify first use on upstream checkouts with their original project files. | Done · prepared projects |
 | M16 · Dogfooding | Complete an installed cross-project edit on a working codebase and rehearse the private/public split locally. | Done · local rehearsal |
+| M17 · Public distribution | Review source history, CI, dependency notices and signing. Rehearse clean installation, upgrade and rollback before publication. | Closed · local rehearsal |
 
 ## Following milestones
 
 | Milestone | Outcome |
 | --- | --- |
-| M17 · Public distribution | Review source history, CI, dependency notices and signing. Rehearse clean installation, upgrade and rollback before publication. |
 | M18 · Language expansion | Select a language from observed demand and verify a production adapter on real projects. |
 | M19 · Refactoring expansion | Deliver the next operation justified by repeated manual work. |

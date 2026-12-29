@@ -20,7 +20,11 @@ git archive "$revision" | tar -xf - -C "$stage/src"
 cd "$stage/src"
 go build -trimpath -ldflags "-X github.com/Locker-Room-Tools/sifilis/internal/mcpserver.version=$version" -o "$pkg/omform" ./cmd/omform
 dotnet publish engines/roslyn -c Release -r osx-arm64 --self-contained false \
-  -p:PublishReadyToRun=true -o "$pkg/roslyn"
+  -p:PublishReadyToRun=true -p:DebugType=None -p:DebugSymbols=false -o "$pkg/roslyn"
+if [[ -e "$pkg/roslyn/Worker.pdb" ]] || LC_ALL=C grep -aFq "$stage" "$pkg/roslyn/Worker.dll"; then
+  echo "Worker contains local debug metadata" >&2
+  exit 1
+fi
 cp engines/typescript/{worker.cjs,package.json,package-lock.json} "$pkg/typescript/"
 npm ci --prefix "$pkg/typescript" --ignore-scripts --no-audit --no-fund --no-bin-links
 node scripts/notices.mjs "$pkg" "$(command -v dotnet)"
