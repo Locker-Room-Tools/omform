@@ -72,6 +72,10 @@ jobs:
       - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
         with:
           dotnet-version: 10.0.x
+      - name: Install the Go language server for package tests
+        run: |
+          GOBIN="$RUNNER_TEMP/go-tools" GOTOOLCHAIN=auto go install golang.org/x/tools/gopls@v0.24.0
+          echo "$RUNNER_TEMP/go-tools" >> "$GITHUB_PATH"
       - name: Verify the installed macOS arm64 package
         shell: bash
         run: |

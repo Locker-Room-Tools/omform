@@ -14,6 +14,7 @@ func TestInstalledPackage(t *testing.T) {
 		t.Skip("run bash tests/package.sh with a local archive")
 	}
 	bin := filepath.Join(dir, "omform")
+	t.Run("Go", func(t *testing.T) { checkGoWorktree(t, bin) })
 	t.Run("CSharp", func(t *testing.T) { checkWorktreeRename(t, bin) })
 	t.Run("TypeScript", func(t *testing.T) { checkTypeScriptWorktree(t, bin) })
 	t.Run("CLICSharp", func(t *testing.T) { checkCLICSharp(t, bin) })

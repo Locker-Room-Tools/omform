@@ -25,10 +25,14 @@ Milestones describe outcomes independently of release numbers.
 | M15 · Real-world compatibility | Verify first use on upstream checkouts with their original project files. | Done · prepared projects |
 | M16 · Dogfooding | Complete an installed cross-project edit on a working codebase and rehearse the private/public split locally. | Done · local rehearsal |
 | M17 · Public distribution | Review source history, CI, dependency notices and signing. Rehearse clean installation, upgrade and rollback before publication. | Closed · local rehearsal |
+| M18 · Go support | Rename a method across packages in a Go module through CLI and MCP and undo after restart. | Done · local candidate |
 
 ## Following milestones
 
 | Milestone | Outcome |
 | --- | --- |
-| M18 · Language expansion | Select a language from observed demand and verify a production adapter on real projects. |
-| M19 · Refactoring expansion | Deliver the next operation justified by repeated manual work. |
+| M19 · Self-hosted dogfooding | Use Omform in its own development and record manual repairs and refusals. |
+| M20 · Compatibility | Resolve recurring setup or project loading failures on unchanged checkouts. |
+| M21 · Rename coverage | Support additional symbol kinds justified by observed usage. |
+| M22 · Refactoring expansion | Deliver the next operation justified by repeated manual work. |
+| M23 · Language expansion | Select the next language from observed demand. |

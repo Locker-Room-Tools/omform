@@ -15,6 +15,8 @@ See the [product priorities](PRODUCT.md), [roadmap](ROADMAP.md) and
 ## Build and check
 
 Use Go 1.26 with cgo, Git, Bash, Node.js 24+, npm and the .NET 10 SDK.
+Put gopls 0.24.0 on PATH for the installed Go tests. Building gopls
+from source requires Go 1.27 or toolchain auto-selection.
 The package script builds committed HEAD.
 
 ```sh
@@ -35,6 +37,8 @@ syntax. A successful edit still needs an independent build or test.
 - TypeScript method Rename in a single project or a referenced composite
   pair. Keep relative config inheritance inside the checkout. The worker
   bundles TypeScript 6.0.3 and 3.9.7. Linked files are unsupported.
+- [Go method Rename](docs/go-rename.md) in one trusted module, using
+  the default build and cached dependencies. Supply Go and gopls on PATH.
 - Undo covers the latest successful operation in a worktree. Keep the
   same home and worktree across restarts. Stop on a partial or unknown
   result and follow the recovery instructions.

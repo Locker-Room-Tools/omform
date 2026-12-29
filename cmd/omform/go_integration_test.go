@@ -1,0 +1,112 @@
+//go:build integration && darwin && arm64 && cgo
+
+package main
+
+import (
+	"crypto/sha256"
+	"encoding/json"
+	"maps"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+func TestGoWorktree(t *testing.T) { checkGoWorktree(t, buildHost(t)) }
+
+func checkGoWorktree(t *testing.T, bin string) {
+	gopls, err := exec.LookPath("gopls")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("GOCACHE", t.TempDir())
+	root := t.TempDir()
+	const scope = "go.mod"
+	const decl = "store.go"
+	const caller = "client/use.go"
+	const source = `package store
+type Store[T any] struct{}
+// Get reads one item.
+func (*Store[T]) Get(a T) T { return a }
+func (*Store[T]) Close() {}
+type Other struct{}
+func (Other) Get() {}
+`
+	const use = `package client
+import "example.test/store"
+func Use(s *store.Store[int]) int {
+ store.Other{}.Get()
+ f:=s.Get
+ return f(s.Get(1))
+}
+`
+	if err := os.Mkdir(filepath.Join(root, "client"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for f, data := range map[string]string{scope: "module example.test/store\ngo 1.26\n", decl: source, caller: use} {
+		writeCLIFile(t, filepath.Join(root, f), []byte(data), 0600)
+	}
+	original := snapshot(t, root)
+	args := []string{"rename", "--file", decl, "--symbol", "*Store[T].Get(T)", "--new-name", "Lookup"}
+	t.Run("missing tools", func(t *testing.T) {
+		t.Setenv("PATH", "/usr/bin:/bin")
+		got := runCLIReceipt(t, bin, root, scope, "engine_failed", args...)
+		if got.Blocker != "missing_go_tools" {
+			t.Fatal(got)
+		}
+	})
+	t.Run("stale", func(t *testing.T) {
+		dir := t.TempDir()
+		t.Setenv("REAL_GOPLS", gopls)
+		t.Setenv("EXTERNAL_EDIT", filepath.Join(root, "manual.txt"))
+		t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+		writeCLIFile(t, filepath.Join(dir, "gopls"), []byte("#!/bin/sh\necho manual > \"$EXTERNAL_EDIT\"\nexec \"$REAL_GOPLS\" \"$@\"\n"), 0700)
+		runCLIReceipt(t, bin, root, scope, "stale", args...)
+		data, err := os.ReadFile(os.Getenv("EXTERNAL_EDIT"))
+		if err != nil || string(data) != "manual\n" {
+			t.Fatal(string(data), err)
+		}
+		if err := os.Remove(os.Getenv("EXTERNAL_EDIT")); err != nil {
+			t.Fatal(err)
+		}
+	})
+	checkCLITree(t, root, original)
+	var receipt cliIntegrationReceipt
+	ctx := t.Context()
+	t.Run("MCP", func(t *testing.T) {
+		cmd := exec.CommandContext(ctx, bin, "serve", "--root", root, "--trust-solution", scope, "--allow-writes")
+		client := connect(t, &mcp.CommandTransport{Command: cmd})
+		call(t, client, "rename_symbol", `{"file":"store.go","symbol":"*Store[T].Get(int)","new_name":"Lookup"}`, "symbol_not_found")
+		call(t, client, "rename_symbol", `{"file":"store.go","symbol":"*Store[T].Get(T)","new_name":"Close"}`, "rename_conflict")
+		checkCLITree(t, root, original)
+		text := call(t, client, "rename_symbol", `{"file":"store.go","symbol":"*Store[T].Get(T)","new_name":"Lookup"}`, "")
+		if json.Unmarshal([]byte(text), &receipt) != nil || receipt.Files != 2 || receipt.Edits != 4 || receipt.ID == "" {
+			t.Fatal(text)
+		}
+	})
+	if t.Failed() {
+		return
+	}
+	expected := maps.Clone(original)
+	expected[decl] = sha256.Sum256([]byte(strings.Replace(source, "Get", "Lookup", 2)))
+	expected[caller] = sha256.Sum256([]byte(strings.ReplaceAll(use, "s.Get", "s.Lookup")))
+	checkCLITree(t, root, expected)
+	t.Setenv("PATH", "/usr/bin:/bin")
+	undo := []string{"undo", "--operation-id", receipt.ID}
+	path := filepath.Join(root, caller)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeCLIFile(t, path, append(data, '\n'), 0600)
+	manual := snapshot(t, root)
+	runCLIReceipt(t, bin, root, scope, "undo_conflict", undo...)
+	checkCLITree(t, root, manual)
+	writeCLIFile(t, path, data, 0600)
+	runCLIReceipt(t, bin, root, scope, "", undo...)
+	checkCLITree(t, root, original)
+}

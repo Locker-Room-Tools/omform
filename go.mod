@@ -6,7 +6,9 @@ require (
 	github.com/go-json-experiment/json v0.0.0-20260623181947-01eb4420fa68
 	github.com/google/jsonschema-go v0.4.3
 	github.com/modelcontextprotocol/go-sdk v1.9.1
+	golang.org/x/mod v0.33.0
 	golang.org/x/sys v0.41.0
+	golang.org/x/tools v0.42.0
 )
 
 require (

@@ -7,6 +7,15 @@ func Refusal(code string) Receipt {
 	reason := code
 	var message string
 	switch code {
+	case "excluded_go_reference":
+		reason = "incomplete_project"
+		message = "A Go file outside the active build may reference this method. Check build tags and platform-specific callers before renaming."
+	case "missing_go_tools":
+		reason = "engine_failed"
+		message = "Put go and gopls on PATH for the Omform process."
+	case "unsupported_go_layout":
+		reason = "unsupported"
+		message = "Select a single root Go module without go.work, nested modules, vendor directories or local replacements."
 	case "prepared_snapshot_changed":
 		reason = "stale"
 		message = "The worktree changed since preparation. Check the current signature and restart with --restore-from before another edit. Undo needs no feed."

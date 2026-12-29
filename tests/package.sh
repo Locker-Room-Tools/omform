@@ -15,7 +15,7 @@ trap 'rm -rf "$install"' EXIT
   tar -xzf "$file" --strip-components 1 -C "$install"
 )
 cd "$(dirname "$0")/.."
-for component in go-sdk Microsoft.CodeAnalysis.CSharp/ typescript-3; do
+for component in go-sdk golang.org_x_tools golang.org_x_mod Microsoft.CodeAnalysis.CSharp/ typescript-3; do
   grep -Fq "$component" "$install/notices/INDEX.txt"
 done
 test -s "$install/notices/dotnet-LICENSE.txt"

@@ -4,7 +4,9 @@ This is a private test build for Apple silicon macOS. Keep the executable
 and both worker directories together. Use local APFS for the checkout
 and home on the same volume. Put Git on PATH for Git worktrees. Provide
 the .NET 10 SDK for C# or Node.js 24+ for TypeScript on the shell or MCP client's
-PATH. The archive includes the TypeScript compiler.
+PATH. The archive includes the TypeScript compiler. Go Rename requires
+external Go and gopls executables on that same PATH. The tested versions
+are Go 1.26.2 and gopls 0.24.0.
 
 From the directory containing the archive and checksum, substitute the
 actual build name below. Use a fresh directory for each install.
@@ -41,6 +43,19 @@ For trusted C# projects requiring NuGet packages, append
 authorizes one private restore. Trust the package and project build code.
 Restart the prepared MCP server after a successful edit before asking for
 another. Undo and recovery need no feed.
+
+For Go, verify `go version` and `gopls version` in the launching environment.
+Select a single trusted root module with cached dependencies. Omform uses
+the default build without custom tags, local toolchain selection and
+offline module resolution. It rejects nested modules, go.work, vendor
+directories and local replacements. Check other platforms and downstream
+modules separately. Use the declaration's exact receiver type including
+the pointer where present. Keep the same export visibility.
+
+```sh
+"$HOME/$name/omform" rename --root "$root" --trust-solution go.mod \
+  --allow-writes --file store.go --symbol '*Store.Get(string)' --new-name Lookup
+```
 
 For TypeScript, prepare the required declarations as regular files. Use
 a disposable copy without links, including npm bin links. If a local
@@ -109,7 +124,7 @@ permissions. The following configuration grants write access. Omit
 }
 ```
 
-For TypeScript select the root `tsconfig.json` of the selected workspace.
+For Go select the root `go.mod`. For TypeScript select the root `tsconfig.json` of the selected workspace.
 Use one server per worktree. Ask the agent to use `rename_symbol` with
 the current signature, for example `Orders.Process(int)`, and keep the
 returned operation ID. Use `undo` with that ID for the latest operation.

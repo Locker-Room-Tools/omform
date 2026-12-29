@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 
 	"github.com/Locker-Room-Tools/sifilis/internal/application"
+	"github.com/Locker-Room-Tools/sifilis/internal/golang"
 	"github.com/Locker-Room-Tools/sifilis/internal/language"
 	"github.com/Locker-Room-Tools/sifilis/internal/mcpserver"
 	"github.com/Locker-Room-Tools/sifilis/internal/roslyn"
@@ -53,11 +54,11 @@ func serve(command string, args []string) error {
 		args = args[2:]
 	}
 	if root == "" || solution == "" {
-		return fmt.Errorf("usage: omform %s --root /path --trust-solution path/to/App.slnx (serve also accepts tsconfig.json)", command)
+		return fmt.Errorf("usage: omform %s --root /path --trust-solution path/to/App.slnx (serve also accepts tsconfig.json or go.mod)", command)
 	}
 	kind := language.ForEntry(solution)
 	if kind != language.Unknown && !kind.Disposable() && command == "disposable" {
-		return errors.New("TypeScript requires serve on an existing worktree")
+		return errors.New("Use serve on an existing worktree for TypeScript or Go")
 	}
 	ctx := context.Background()
 	if command == "disposable" {
@@ -137,7 +138,10 @@ func withWorktree(ctx context.Context, root, solution, feed string, allowWrites 
 		if err != nil && !errors.Is(err, application.ErrRecoveryRequired) {
 			return fmt.Errorf("cannot enable worktree writes: %w", err)
 		}
-		if writer != nil && kind == language.TypeScript {
+		if writer != nil && kind == language.Go {
+			host := &application.Host{Workspace: writer, Engine: golang.Engine{Authorize: writer.AuthorizeRename}}
+			ops, recoverIncident = host, host.Recover
+		} else if writer != nil && kind == language.TypeScript {
 			exe, err := os.Executable()
 			if err != nil {
 				return err

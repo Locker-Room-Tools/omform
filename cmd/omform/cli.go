@@ -33,7 +33,8 @@ func showCLIHelp(args []string) error {
 	if len(args) == 1 {
 		switch args[0] {
 		case "rename":
-			fmt.Println("Rename one method. Quote the current owner, method and parameter types. Omit parameter names.")
+			fmt.Println("Rename one method. Quote the current owner, method and parameter types. Omit parameter names. Keep the * for Go pointer receivers.")
+			fmt.Println("omform rename --root /absolute/worktree --allow-writes --trust-solution go.mod --file store.go --symbol '*Store.Get(string)' --new-name Lookup")
 			fmt.Println("omform rename --root /absolute/worktree --allow-writes --trust-solution tsconfig.json --file lib/formatter.ts --symbol 'Formatter.format(string, number)' --new-name render")
 			fmt.Printf("omform rename %s --file Library/Measurements.cs --symbol 'Measurements.Measure(int, int)' --new-name Compute\n", cliBinding)
 		case "change-signature":
@@ -60,7 +61,7 @@ func showCLIHelp(args []string) error {
 	}
 	fmt.Print(`Usage: omform <command> [options]
 
-  rename             Rename one C# or TypeScript method.
+  rename             Rename one C#, TypeScript or Go method.
   change-signature   Apply ordered changes to a C# method signature.
   undo               Restore the latest successful refactoring by operation ID.
   recover            Recover confirmed changes by recovery ID.
@@ -70,7 +71,7 @@ func showCLIHelp(args []string) error {
 
 Use omform <command> --help for refactoring command examples. Each operation
 requires --root ABS, --trust-solution REL and --allow-writes. For TypeScript
-use --trust-solution tsconfig.json. Quote the current overload signature, including
+use --trust-solution tsconfig.json. For Go use --trust-solution go.mod (default build tags only). Quote the current overload signature, including
 the owner and source parameter types. Each operation prints one JSON receipt
 to stdout. Failures report diagnostics to stderr and exit nonzero.
 C# rename, change-signature and serve accept --restore-from ABS to authorize

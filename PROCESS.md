@@ -27,7 +27,8 @@ The command above checks the entire index. Go tests check the protocol
 example, workspace binding and stdio host.
 Run `go test -race -count=1 ./...` for a fresh run with race detection.
 For changes to the host, writer or worker, rebuild Roslyn with the
-.NET 10 SDK and install the pinned TypeScript compilers. Run uncached
+.NET 10 SDK and install the pinned TypeScript compilers. For Go worktree tests on macOS arm64, put gopls 0.24.0 on
+PATH. Run uncached
 integration checks because Go cannot track changes to the external DLL.
 
 ```sh
