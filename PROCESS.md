@@ -131,10 +131,21 @@ result can complete a card. Track any resulting implementation separately.
 
 ## Board and checkpoints
 
-Maintainers use private draft items on the project board. Find an
-existing card by stable ID or scope before creating another. Use the
-[roadmap](ROADMAP.md) for milestone outcomes. Keep current
-task status and checkpoints on the board.
+Use the [roadmap](ROADMAP.md) for milestone outcomes. Keep the goal,
+acceptance criteria and latest checkpoint together in a record everyone
+working on the task can read. An issue, pull request or shared task plan
+works without project board access. Use the [template](#one-working-record)
+above and link the existing record when opening a pull request.
+
+At handoff, include the branch and commit, commands run and their results,
+the first unmet criterion and any blocker. For Discovery, include the
+budget already spent. Give the next person a reproducible example using
+shareable inputs. Keep private paths, data and internal links out of
+public records.
+
+Maintainers track internal work on the private board. Look up an existing
+card by ID or scope before creating another. Use the same statuses across
+records.
 
 | Status | Meaning |
 | --- | --- |
@@ -145,8 +156,8 @@ task status and checkpoints on the board.
 | Blocked | Record the unmet condition and what will unblock it. |
 | Done | Evidence covers every criterion at the agreed finish. |
 
-The coordinator updates and rereads affected cards at launch, handoff,
-integration, a blocking decision and completion. If the board is unavailable,
+The coordinator updates and rereads the working record at launch, handoff,
+integration, a blocking decision and completion. If a required board update fails,
 record pending changes in a local handoff and reconcile before reporting
 them as synced. On resume compare the checkpoint with the actual branch
 and artifact. Continue at the first unmet check.
