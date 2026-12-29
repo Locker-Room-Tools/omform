@@ -16,14 +16,22 @@ shasum -a 256 -c "$name.tar.gz.sha256" &&
   tar -xzf "$name.tar.gz" -C "$HOME/$name" --strip-components 1
 ```
 
-Check the digest only against a trusted checksum. The package is unsigned.
+Check the digest against a trusted checksum. This local build has no
+Developer ID signature or notarization. Keep it local. See
+`notices/INDEX.txt` for component licenses and third-party notices.
 Compare the first 12 characters of the installed REVISION with the suffix
 of the MCP initialize response's serverInfo.version.
 
-For an upgrade, stop the old `sifilis` MCP process before starting Omform.
+For an upgrade, stop the previous Omform or legacy `sifilis` process.
 Keep the same user and `HOME`. Omform continues to use the private
 `~/.sifilis` state directory. Install the new version into its own directory
-and update the MCP command path below.
+and update the MCP command path below. Retain the previous installation.
+
+To roll back between the tested local builds, stop the new host and
+switch the command path back to the previous installation. Keep the
+worktree, solution and home unchanged. Switching versions leaves source
+edits in place. Use the last operation ID for Undo. Resolve any pending
+recovery with the originating build before switching versions.
 
 ## Prepare a project
 

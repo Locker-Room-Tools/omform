@@ -23,6 +23,7 @@ dotnet publish engines/roslyn -c Release -r osx-arm64 --self-contained false \
   -p:PublishReadyToRun=true -o "$pkg/roslyn"
 cp engines/typescript/{worker.cjs,package.json,package-lock.json} "$pkg/typescript/"
 npm ci --prefix "$pkg/typescript" --ignore-scripts --no-audit --no-fund --no-bin-links
+node scripts/notices.mjs "$pkg" "$(command -v dotnet)"
 cp LICENSE docs/install.md "$pkg/"
 printf '%s\n' "$revision" >"$pkg/REVISION"
 cd "$stage"
