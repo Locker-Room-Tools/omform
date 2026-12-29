@@ -1,0 +1,114 @@
+# Install a local Omform candidate
+
+This is a private test build for Apple silicon macOS. Keep the executable
+and both worker directories together. Use local APFS for the checkout
+and home on the same volume. Put Git on PATH for Git worktrees. Provide
+the .NET 10 SDK for C# or Node.js 24+ for TypeScript on the shell or MCP client's
+PATH. The archive includes the TypeScript compiler.
+
+From the directory containing the archive and checksum, substitute the
+actual build name below. Use a fresh directory for each install.
+
+```sh
+name=omform-0.0.0-rc.g0123456789ab-darwin-arm64
+shasum -a 256 -c "$name.tar.gz.sha256" &&
+  mkdir "$HOME/$name" &&
+  tar -xzf "$name.tar.gz" -C "$HOME/$name" --strip-components 1
+```
+
+Check the digest only against a trusted checksum. The package is unsigned.
+Compare the first 12 characters of the installed REVISION with the suffix
+of the MCP initialize response's serverInfo.version.
+
+For an upgrade, stop the old `sifilis` MCP process before starting Omform.
+Keep the same user and `HOME`. Omform continues to use the private
+`~/.sifilis` state directory. Install the new version into its own directory
+and update the MCP command path below.
+
+## Prepare a project
+
+For trusted C# projects requiring NuGet packages, append
+`--restore-from /absolute/local/feed` to `rename`, `change-signature` or
+`serve`. The local directory must contain all required versions. This
+authorizes one private restore. Trust the package and project build code.
+Restart the prepared MCP server after a successful edit before asking for
+another. Undo and recovery need no feed.
+
+For TypeScript, prepare the required declarations as regular files. Use
+a disposable copy without links, including npm bin links. If a local
+TypeScript manifest is present, its version must match bundled 3.9.7 or
+6.0.3. The worker defaults to 6.0.3 when the manifest is absent.
+
+## Run CLI commands
+
+Run `"$HOME/$name/omform" --help` or `omform rename --help` with
+the install directory on PATH. Use a disposable checkout first. MSBuild
+may execute project code with your permissions. Stop any MCP server
+holding the same worktree. Keep the same HOME across commands.
+
+For a trusted TypeScript worktree, select the root `tsconfig.json` of one
+project or a library and its consumer. Keep inherited configs inside the
+checkout. Replace the example paths and names below.
+Use one shell command and let each step print its JSON result directly.
+
+```sh
+root=/absolute/path/to/checkout
+rename_method() {
+  "$HOME/$name/omform" rename --root "$root" --trust-solution tsconfig.json \
+    --allow-writes --file lib/formatter.ts --symbol "$1" --new-name "$2"
+}
+rename_method 'Formatter.format(string, number)' render &&
+rename_method 'Formatter.parse(string)' decode
+```
+
+For C# use the workspace-relative trusted solution instead of
+`tsconfig.json`. See `omform --help` for Rename followed by Change
+Signature using the updated selector. The C# worker needs local IPC
+for MSBuild. In shells denying socket creation, solution loading may
+fail after a minute. Omform does not retry through MCP.
+
+Each command takes the worktree lock separately. A failure exits
+nonzero with a diagnostic on stderr. The `&&` chain stops and earlier
+changes remain applied. Check the JSON status and any compiler
+diagnostics even on success. Never replay a chain blindly after a
+shell error. Save the last successful refactoring's `operation_id`.
+
+```sh
+"$HOME/$name/omform" undo --root "$root" --trust-solution tsconfig.json \
+  --allow-writes --operation-id "$id"
+```
+
+Undo applies only to the latest successful edit. For a partial write
+use `recover` with `--recovery-id` and the reported `recovery_id` instead
+of `undo` and `--operation-id`. Keep the original root and solution.
+If the outcome is unknown, stop and inspect before attempting any edit.
+
+## Connect a stdio client
+
+Replace both absolute paths and the relative solution path. Start with a
+trusted disposable checkout. MSBuild may run project code with your
+permissions. The following configuration grants write access. Omit
+`--allow-writes` for a read-only C# binding.
+
+```json
+{
+  "mcpServers": {
+    "omform": {
+      "command": "/Users/me/omform-0.0.0-rc.g0123456789ab-darwin-arm64/omform",
+      "args": ["serve", "--allow-writes", "--root", "/Users/me/checkout", "--trust-solution", "Orders.slnx"]
+    }
+  }
+}
+```
+
+For TypeScript select the root `tsconfig.json` of the selected workspace.
+Use one server per worktree. Ask the agent to use `rename_symbol` with
+the current signature, for example `Orders.Process(int)`, and keep the
+returned operation ID. Use `undo` with that ID for the latest operation.
+Keep the same user, home and checkout when restarting. Preserve
+`~/.sifilis` even when removing the installed directory.
+
+Avoid concurrent editors and formatters. An external save in the last gap
+before replacement can be lost. On a partial write stop editing and use
+`recover` only with the reported recovery ID. An unknown outcome requires
+manual inspection.

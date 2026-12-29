@@ -1,0 +1,42 @@
+# Omform
+
+Omform applies semantic refactorings through a CLI or a stdio MCP server.
+Give it a workspace-relative file and the current method signature. The
+language worker computes the edits. The host checks and writes them and
+returns an operation ID for Undo.
+
+This is an unsigned local preview for Apple silicon macOS. Use a disposable
+copy of a trusted project. MSBuild and package targets can run code with
+your permissions. Stop concurrent editors and formatters during writes.
+
+## Build and check
+
+Use Go 1.26 with cgo, Git, Bash, Node.js 24+, npm and the .NET 10 SDK.
+The package script builds committed HEAD.
+
+```sh
+set -eo pipefail
+archive=$(bash scripts/package.sh | tail -n 1)
+bash tests/package.sh "$archive"
+```
+
+Follow the [installation guide](docs/install.md) for setup, CLI examples,
+MCP configuration, Undo and recovery. Use `omform --help` for command
+syntax. A successful edit still needs an independent build or test.
+
+## Supported scope
+
+- C# method Rename and Change Signature in a trusted solution with one
+  evaluated target per project. NuGet preparation requires an explicit
+  local feed. Restart a prepared session before the next edit.
+- TypeScript method Rename in a single project or a referenced composite
+  pair. Keep relative config inheritance inside the checkout. The worker
+  bundles TypeScript 6.0.3 and 3.9.7. Linked files are unsupported.
+- Undo covers the latest successful operation in a worktree. Keep the
+  same home and worktree across restarts. Stop on a partial or unknown
+  result and follow the recovery instructions.
+
+The [fixture exchange](docs/engine-protocol.md) illustrates the internal
+worker protocol. Use the CLI or MCP to request edits.
+
+[MIT license](LICENSE)

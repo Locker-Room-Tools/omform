@@ -1,0 +1,48 @@
+// Package language defines the host rules for a trusted project entry.
+package language
+
+import (
+	"io/fs"
+	"path"
+	"strings"
+)
+
+type Kind uint8
+
+const (
+	Unknown Kind = iota
+	CSharp
+	TypeScript
+)
+const TSConfig = "tsconfig.json"
+
+func ForEntry(entry string) Kind {
+	if !fs.ValidPath(entry) || strings.ContainsAny(entry, "\\\x00") {
+		return Unknown
+	}
+	if entry == TSConfig {
+		return TypeScript
+	}
+	switch strings.ToLower(path.Ext(entry)) {
+	case ".sln", ".slnx":
+		return CSharp
+	}
+	return Unknown
+}
+
+func (k Kind) Source(name string) bool {
+	if !fs.ValidPath(name) || strings.ContainsAny(name, "\\\x00") {
+		return false
+	}
+	switch k {
+	case CSharp:
+		return strings.EqualFold(path.Ext(name), ".cs")
+	case TypeScript:
+		return strings.HasSuffix(name, ".ts") || strings.HasSuffix(name, ".js")
+	}
+	return false
+}
+
+func (k Kind) SkipDir(name string) bool { return k == CSharp && (name == "bin" || name == "obj") }
+func (k Kind) ChangeSignature() bool    { return k == CSharp }
+func (k Kind) Disposable() bool         { return k == CSharp }

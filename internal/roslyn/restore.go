@@ -1,0 +1,74 @@
+package roslyn
+
+import (
+	"context"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/Locker-Room-Tools/sifilis/internal/workspace"
+)
+
+type preparedTree struct {
+	session       *workspace.Session
+	run           string
+	before, files map[string]string
+	loaded        bool
+}
+
+func dotnet(ctx context.Context, run string, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, "dotnet", args...)
+	cmd.Dir = filepath.Join(run, "tree")
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + run, "DOTNET_NOLOGO=1", "DOTNET_CLI_TELEMETRY_OPTOUT=1"}
+	return cmd
+}
+
+// Prepare restores once in the same private tree that Roslyn will evaluate.
+func (e *Engine) Prepare(ctx context.Context, s *workspace.Session, feed string) (func(), error) {
+	if info, err := os.Stat(feed); !filepath.IsAbs(feed) || strings.ContainsAny(feed, ";\r\n") || err != nil || !info.IsDir() {
+		return nil, errors.New("--restore-from requires an absolute local package directory")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
+	defer cancel()
+	run, before, err := buildCopy(ctx, s)
+	if err != nil {
+		return nil, err
+	}
+	cleanup := func() { _ = os.RemoveAll(run) }
+	cmd := dotnet(ctx, run, "restore", filepath.Join(run, "tree", s.Solution()),
+		"--source", feed, "--packages", filepath.Join(run, "tree", "obj", "packages"),
+		"--no-http-cache", "--disable-build-servers", "-p:NuGetAudit=false", "-p:RestoreAdditionalProjectSources=")
+	cmd.Env = append(cmd.Env, "TMPDIR="+run+"/")
+	if err := cmd.Run(); err != nil {
+		cleanup()
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, projectBlocker("restore_failed")
+	}
+	staged, err := workspace.OpenSession(ctx, cmd.Dir, s.Solution())
+	if err != nil {
+		cleanup()
+		return nil, err
+	}
+	files, err := captureTree(ctx, staged, "", true)
+	staged.Close()
+	if err != nil || !unchanged(before, files) {
+		cleanup()
+		return nil, errStale
+	}
+	e.prepared = &preparedTree{session: s, run: run, before: before, files: files}
+	return cleanup, nil
+}
+
+func unchanged(before, after map[string]string) bool {
+	for path, hash := range before {
+		if after[path] != hash {
+			return false
+		}
+	}
+	return true
+}

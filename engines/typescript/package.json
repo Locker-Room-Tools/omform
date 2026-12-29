@@ -1,0 +1,8 @@
+{
+  "name": "omform-typescript-worker",
+  "private": true,
+  "dependencies": {
+    "typescript": "6.0.3",
+    "typescript-3": "npm:typescript@3.9.7"
+  }
+}

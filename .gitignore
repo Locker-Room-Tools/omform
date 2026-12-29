@@ -1,0 +1,20 @@
+.ai/
+.idea/
+.vscode/
+.DS_Store
+.env
+.env.*
+!.env.example
+
+*.test
+coverage.out
+go.work
+go.work.sum
+
+# Engine probes
+**/bin/
+**/obj/
+target/
+node_modules/
+.venv/
+__pycache__/

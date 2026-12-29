@@ -1,0 +1,70 @@
+package operationwire
+
+import "strings"
+
+// Refusal preserves public reason categories. Never forward compiler output.
+func Refusal(code string) Receipt {
+	reason := code
+	var message string
+	switch code {
+	case "prepared_snapshot_changed":
+		reason = "stale"
+		message = "The worktree changed since preparation. Check the current signature and restart with --restore-from before another edit. Undo needs no feed."
+	case "missing_restore_assets":
+		reason = "incomplete_project"
+		message = "NuGet assets are missing in the private copy. For a trusted solution, restart with --restore-from and an absolute local package directory."
+	case "restore_failed":
+		reason = "incomplete_project"
+		message = "Private restore failed. Verify the selected solution and all required versions in the local NuGet feed."
+	case "stale_restore_assets":
+		reason = "incomplete_project"
+		message = "Restore evidence does not match the project or package directory. Check custom restore paths and prepare a fresh session."
+	case "visual_studio_import":
+		reason = "incomplete_project"
+		message = "MSBuild could not load a Visual Studio component import (MSB4278). Verify the required build components with dotnet build on a trusted copy."
+	case "missing_msbuild_import":
+		reason = "incomplete_project"
+		message = "MSBuild could not resolve an import (MSB4019). Check the imported props or targets in the selected build environment."
+	case "multiple_project_contexts":
+		reason = "incomplete_project"
+		message = "A project loaded more than once. Check target frameworks. Only one evaluated target per project is supported."
+	case "unsupported_mjs", "unsupported_cjs", "unsupported_mts", "unsupported_cts", "unsupported_tsx", "unsupported_jsx", "unsupported_ts", "unsupported_js", "unsupported_json":
+		reason = "unsupported"
+		ext := strings.TrimPrefix(code, "unsupported_")
+		code = "unsupported_source_extension"
+		message = "Unsupported ." + ext + " extension or casing. Use a tool that covers every source in this checkout. Omform accepts lowercase .ts and .js sources."
+	case "typescript_version":
+		reason = "incomplete_project"
+		message = "Check node_modules/typescript/package.json. The installed version must match bundled TypeScript 3.9.7 or 6.0.3."
+	case "tsconfig":
+		reason = "incomplete_project"
+		message = "Check tsconfig.json and its base configs. Use relative extends paths inside the checkout and enable type checking."
+	case "project_references":
+		reason = "incomplete_project"
+		message = "Check project references. Select one project or an empty root referencing a composite library and its composite consumer."
+	case "missing_ts_helper":
+		reason = "incomplete_project"
+		message = "TypeScript cannot resolve an imported helper (TS2354). Prepare the project's tslib dependency in the checkout."
+	case "typescript_diagnostics":
+		reason = "incomplete_project"
+		message = "TypeScript reported diagnostics. Run the matching tsc with --noEmit -p tsconfig.json and resolve the first error."
+	case "incomplete_project":
+		message = "Verify the selected entry, its references and dependencies in a clean build of a trusted copy."
+	case "symbol_not_found":
+		message = "Check the declaration file and current Owner.method(types) spelling, including generics and modifiers. Check any referenced parameter names."
+	case "ambiguous_target":
+		message = "The selector is not unique. Check the declaration file, overload types and project membership. Retry only with a unique target."
+	case "invalid_name":
+		message = "Choose a different valid identifier for the selected language."
+	case "incompatible_file_group":
+		message = "Source and staged file groups differ. Use a worktree and state directory with matching group ownership."
+	}
+	r := Receipt{"status": "failed", "reason": reason}
+	if code != reason {
+		r["blocker"] = code
+	}
+	if message != "" {
+		r["message"] = message
+	}
+	return r
+}

@@ -1,0 +1,58 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [dev, main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check GitFlow promotion
+        if: github.base_ref == 'main'
+        env:
+          SOURCE: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          version='(0|[1-9][0-9]*)'
+          if [[ $SOURCE != "$GITHUB_REPOSITORY" || ! $GITHUB_HEAD_REF =~ ^(release|hotfix)/v$version\.$version\.$version$ ]]; then
+            echo 'Only upstream release/vX.Y.Z and hotfix/vX.Y.Z branches target main. Send other changes to dev.' >&2
+            exit 1
+          fi
+      - name: Check commit subjects
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git log --no-merges --format=%s "$BASE..$HEAD_SHA" |
+          while IFS= read -r subject; do
+            .githooks/commit-msg /dev/stdin <<< "$subject"
+          done
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Check whitespace and Go formatting
+        run: .githooks/pre-commit "$(git hash-object -t tree /dev/null)"
+      - run: bash tests/hooks.sh
+      - run: go vet ./...
+      - run: go test ./...
+      - run: node --test research/probes/*.test.mjs
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Publish the worker for integration tests
+        run: >-
+          dotnet publish engines/roslyn -c Release --use-current-runtime
+          --self-contained false -p:PublishReadyToRun=true
+          --artifacts-path "$RUNNER_TEMP/roslyn-build"
+          -o engines/roslyn/bin/Release/net10.0
+      - run: npm ci --prefix engines/typescript --ignore-scripts --no-audit --no-fund
+      - run: go test -count=1 -tags integration ./internal/roslyn ./internal/typescript ./cmd/omform

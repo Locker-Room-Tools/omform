@@ -1,0 +1,217 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"slices"
+	"strings"
+	"syscall"
+	"unicode/utf8"
+
+	"github.com/Locker-Room-Tools/sifilis/internal/application"
+	"github.com/Locker-Room-Tools/sifilis/internal/language"
+	"github.com/Locker-Room-Tools/sifilis/internal/operationwire"
+	"github.com/Locker-Room-Tools/sifilis/internal/roslyn"
+	"github.com/Locker-Room-Tools/sifilis/internal/workspace"
+)
+
+var cliFlags = map[string][]string{
+	"rename":           {"--file", "--symbol", "--new-name"},
+	"change-signature": {"--file", "--symbol", "--changes"},
+	"undo":             {"--operation-id"},
+	"recover":          {"--recovery-id"},
+}
+
+const cliBinding = "--root /absolute/worktree --trust-solution Fixture.slnx --allow-writes"
+
+func showCLIHelp(args []string) error {
+	if len(args) == 1 {
+		switch args[0] {
+		case "rename":
+			fmt.Println("Rename one method. Quote the current owner, method and parameter types. Omit parameter names.")
+			fmt.Println("omform rename --root /absolute/worktree --allow-writes --trust-solution tsconfig.json --file lib/formatter.ts --symbol 'Formatter.format(string, number)' --new-name render")
+			fmt.Printf("omform rename %s --file Library/Measurements.cs --symbol 'Measurements.Measure(int, int)' --new-name Compute\n", cliBinding)
+		case "change-signature":
+			fmt.Println("Change one C# method signature. Supply a JSON array of edits in order, referring to current parameter names.")
+			fmt.Printf("omform change-signature %s --file Library/Measurements.cs --symbol 'Measurements.Compute(int, int)' --changes '[{\"rename\":\"minuend\",\"to\":\"left\"},{\"move\":\"left\",\"position\":1}]'\n", cliBinding)
+			fmt.Println("Edits support rename/to, move/position (zero-based), remove, add/type (optional position, default, argument), return_type and modifiers/set.")
+		case "undo":
+			fmt.Println("Restore the latest successful refactoring using its receipt's operation_id.")
+			fmt.Printf("omform undo %s --operation-id \"$id\"\n", cliBinding)
+		case "recover":
+			fmt.Println("Restore confirmed changes from an interrupted operation using its receipt's recovery_id.")
+			fmt.Printf("omform recover %s --recovery-id \"$id\"\n", cliBinding)
+		default:
+			return errors.New("unknown command; see omform --help")
+		}
+		if args[0] == "rename" || args[0] == "change-signature" {
+			fmt.Println("C# only: --restore-from ABS authorizes one private restore from a trusted local NuGet directory.")
+		}
+		fmt.Println("Specify an absolute worktree root and a workspace-relative trusted solution. Keep the same HOME for Undo and Recover.")
+		return nil
+	}
+	if len(args) != 0 {
+		return errors.New("usage: omform help [command]")
+	}
+	fmt.Print(`Usage: omform <command> [options]
+
+  rename             Rename one C# or TypeScript method.
+  change-signature   Apply ordered changes to a C# method signature.
+  undo               Restore the latest successful refactoring by operation ID.
+  recover            Recover confirmed changes by recovery ID.
+  serve              Start the MCP server with a trusted worktree.
+  disposable         Start MCP on a disposable C# worktree copy.
+  fixture            Start MCP on the bundled fixture.
+
+Use omform <command> --help for refactoring command examples. Each operation
+requires --root ABS, --trust-solution REL and --allow-writes. For TypeScript
+use --trust-solution tsconfig.json. Quote the current overload signature, including
+the owner and source parameter types. Each operation prints one JSON receipt
+to stdout. Failures report diagnostics to stderr and exit nonzero.
+C# rename, change-signature and serve accept --restore-from ABS to authorize
+one private restore from a trusted local NuGet directory.
+
+Run edits in order in one shell command. Stream each receipt directly:
+
+  omform rename --root "$root" --trust-solution Fixture.slnx --allow-writes \
+    --file Library/Measurements.cs --symbol 'Measurements.Measure(int, int)' \
+    --new-name Compute &&
+  omform change-signature --root "$root" --trust-solution Fixture.slnx --allow-writes \
+    --file Library/Measurements.cs --symbol 'Measurements.Compute(int, int)' \
+    --changes '[{"rename":"minuend","to":"left"}]'
+
+Use the updated selector at each step. On failure the chain stops and
+earlier edits remain. Keep the last successful operation_id for undo.
+Close any MCP server holding this worktree before running the chain.
+MSBuild may execute trusted project code.
+`)
+	return nil
+}
+
+func parseCLI(command string, args []string) (map[string]string, error) {
+	required := append([]string{"--root", "--trust-solution", "--allow-writes"}, cliFlags[command]...)
+	values := make(map[string]string, len(required))
+	for len(args) != 0 {
+		key := args[0]
+		args = args[1:]
+		if !slices.Contains(required, key) && !(key == "--restore-from" && (command == "rename" || command == "change-signature")) {
+			return nil, fmt.Errorf("unexpected argument %.64q; see omform %s --help", key, command)
+		}
+		if _, seen := values[key]; seen {
+			return nil, fmt.Errorf("expected %s exactly once", key)
+		}
+		if key == "--allow-writes" {
+			values[key] = "true"
+			continue
+		}
+		if len(args) > 0 && strings.HasPrefix(args[0], "--") {
+			return nil, fmt.Errorf("missing value for %s before %.64q", key, args[0])
+		}
+		if len(args) == 0 || args[0] == "" || !utf8.ValidString(args[0]) {
+			return nil, fmt.Errorf("%s requires a nonempty Unicode value", key)
+		}
+		values[key] = args[0]
+		args = args[1:]
+	}
+	for _, key := range required {
+		if values[key] == "" {
+			return nil, fmt.Errorf("missing required argument %s", key)
+		}
+	}
+	if feed := values["--restore-from"]; feed != "" && (!filepath.IsAbs(feed) || language.ForEntry(values["--trust-solution"]) != language.CSharp) {
+		return nil, errors.New("--restore-from requires a C# solution and an absolute package directory")
+	}
+	return values, nil
+}
+
+func runCLI(command string, args []string) error {
+	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
+		return showCLIHelp([]string{command})
+	}
+	flags, err := parseCLI(command, args)
+	if err != nil {
+		return printReceipt(operationwire.Invalid(err))
+	}
+	kind := language.ForEntry(flags["--trust-solution"])
+	r := application.Rename{File: flags["--file"], Symbol: flags["--symbol"], NewName: flags["--new-name"]}
+	if command == "change-signature" {
+		raw, err := json.Marshal(map[string]any{"file": r.File, "symbol": r.Symbol, "changes": json.RawMessage(flags["--changes"])})
+		if err != nil {
+			return printReceipt(operationwire.Invalid(errors.New("--changes requires valid JSON")))
+		}
+		var failed operationwire.Receipt
+		r, failed = operationwire.ParseSignature(raw)
+		if failed != nil {
+			return printReceipt(failed)
+		}
+		if kind != language.Unknown && !kind.ChangeSignature() {
+			return printReceipt(operationwire.Receipt{"status": "failed", "reason": "unsupported", "message": "Change Signature requires a C# solution."})
+		}
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	receipt, err := cliOperation(ctx, command, flags, r)
+	if err != nil {
+		if code := roslyn.LoadReason(err); code != "" {
+			return printReceipt(operationwire.Refusal(code))
+		}
+		reason := "workspace_unavailable"
+		if errors.Is(err, workspace.ErrWorktreeBusy) {
+			reason = "busy"
+		}
+		receipt = operationwire.Receipt{"status": "failed", "reason": reason, "message": err.Error()}
+	}
+	return printReceipt(receipt)
+}
+
+func cliOperation(ctx context.Context, command string, flags map[string]string, r application.Rename) (operationwire.Receipt, error) {
+	var receipt operationwire.Receipt
+	err := withWorktree(ctx, flags["--root"], flags["--trust-solution"], flags["--restore-from"], true, func(ops worktreeOperations) error {
+		var err error
+		var out application.Outcome
+		switch command {
+		case "rename", "change-signature":
+			out = ops.Rename(ctx, r)
+		case "undo":
+			out = ops.Undo(ctx, flags["--operation-id"])
+		case "recover":
+			out = ops.recoverIncident(ctx, flags["--recovery-id"])
+		}
+		if command == "change-signature" {
+			receipt, err = operationwire.SignatureOutcome(out, r)
+		} else {
+			receipt, err = operationwire.Outcome(out)
+		}
+		return err
+	})
+	return receipt, err
+}
+
+func printReceipt(receipt operationwire.Receipt) error {
+	if err := json.NewEncoder(os.Stdout).Encode(receipt); err != nil {
+		return fmt.Errorf("cannot write operation receipt: %w", err)
+	}
+	if diagnostics, ok := receipt["diagnostics"].(map[string]any); ok {
+		fmt.Fprintf(os.Stderr, "%v compiler diagnostics in operation receipt\n", diagnostics["errors"])
+	}
+	if receipt.Failed() {
+		return refusalError(receipt)
+	}
+	return nil
+}
+
+func refusalError(receipt operationwire.Receipt) error {
+	if blocker, ok := receipt["blocker"]; ok {
+		return fmt.Errorf("%s [%s]: %s", receipt["reason"], blocker, receipt["message"])
+	}
+	if message, ok := receipt["message"].(string); ok {
+		return fmt.Errorf("%s: %s", receipt["reason"], message)
+	}
+	return fmt.Errorf("%s", receipt["reason"])
+}
