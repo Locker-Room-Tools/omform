@@ -1,0 +1,34 @@
+# Roadmap
+
+Milestones describe outcomes independently of release numbers.
+
+## Milestones
+
+| Milestone | What closes it | State |
+| --- | --- | --- |
+| M0 · Feasibility | Six engine probes establish which edits can be computed headlessly and where guarantees differ. | Done |
+| M1 · Execution contract | Define valid inputs, explicit refusals, evidence for a write and recovery boundaries for one controlled fixture. | Done |
+| M2 · First refactoring | A client renames a C# method across projects through MCP and undoes it on a disposable copy. | Done |
+| M3 · Safe writes | Demonstrate writer coordination, durable Undo and recovery for supported user worktrees. | Done |
+| M4 · Agent value | Measure correctness, turns, time and cost per correct task against existing tools. | Closed · limited evidence |
+| M4 follow-up · Target selection | Determine whether Sifilis reduces wrong edits or missed callers when names repeat. | Closed |
+| M6 · Second language | Execute Rename on a referenced JS/TS project with the same API and write guarantees. | Done |
+| M5 · Second operation | Verify a second refactoring including runtime behavior on a representative case. | Done |
+| M7 · Agent experience and value | Decide which workflows merit investment using completed agent tasks and measured overhead. | Done |
+| M8 · Execution performance | Reduce the measured bottleneck without relaxing binding or write checks. | Done |
+| M9 · Refactoring coverage | Address a repeated reason for manual repairs or fallback to shell. | Done |
+| M10 · Distribution and real usage | Install and use a named, packaged release in an independent checkout. | Done · local RC |
+| M11 · Everyday use | Upgrade from M10 and check ordinary project workflows. | Done · limited compatibility |
+| M12 · Scriptable refactoring | Decide whether agents can compose safe CLI operations from help alone. | Closed · initial study |
+| M13 · Language integration | Measure host changes for a third Rename adapter. | Closed · fixed Go snapshot |
+| M14 · Distributed changes | Pass an existing token through a selected C# call chain and undo all edits together. | Closed · local prototype |
+| M15 · Real-world compatibility | Verify first use on upstream checkouts with their original project files. | Done · prepared projects |
+| M16 · Dogfooding | Complete an installed cross-project edit on a working codebase and rehearse the private/public split locally. | Done · local rehearsal |
+
+## Following milestones
+
+| Milestone | Outcome |
+| --- | --- |
+| M17 · Public distribution | Review source history, CI, dependency notices and signing. Rehearse clean installation, upgrade and rollback before publication. |
+| M18 · Language expansion | Select a language from observed demand and verify a production adapter on real projects. |
+| M19 · Refactoring expansion | Deliver the next operation justified by repeated manual work. |

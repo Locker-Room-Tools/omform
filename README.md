@@ -9,6 +9,9 @@ This is an unsigned local preview for Apple silicon macOS. Use a disposable
 copy of a trusted project. MSBuild and package targets can run code with
 your permissions. Stop concurrent editors and formatters during writes.
 
+See the [product priorities](PRODUCT.md), [roadmap](ROADMAP.md) and
+[development process](PROCESS.md).
+
 ## Build and check
 
 Use Go 1.26 with cgo, Git, Bash, Node.js 24+, npm and the .NET 10 SDK.
