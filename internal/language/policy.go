@@ -49,7 +49,7 @@ func (k Kind) Source(name string) bool {
 	return false
 }
 
-func (k Kind) SingleInput() bool        { return k == TypeScript || k == Go }
-func (k Kind) SkipDir(name string) bool { return k == CSharp && (name == "bin" || name == "obj") }
-func (k Kind) ChangeSignature() bool    { return k == CSharp }
-func (k Kind) Disposable() bool         { return k == CSharp }
+func (k Kind) AllowsEntryOnly() bool         { return k == TypeScript || k == Go }
+func (k Kind) SkipDir(name string) bool      { return k == CSharp && (name == "bin" || name == "obj") }
+func (k Kind) SupportsChangeSignature() bool { return k == CSharp }
+func (k Kind) SupportsDisposableCopy() bool  { return k == CSharp }

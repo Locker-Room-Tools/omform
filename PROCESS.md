@@ -37,6 +37,36 @@ npm ci --prefix engines/typescript --ignore-scripts --no-audit --no-fund
 go test -count=1 -tags integration ./internal/roslyn ./internal/typescript ./cmd/omform
 ```
 
+## Using Omform on Omform
+
+Use a separate Git worktree with one root module. Keep build artifacts,
+nested repositories and tool installations outside that worktree.
+Use the [installed CLI or MCP server](docs/install.md) with Go, gopls
+and cached dependencies. Check the current declaration before editing.
+
+For example, try this reversible exercise on a disposable checkout
+without any pending Undo you need to keep.
+
+```sh
+omform rename --root "$PWD" --trust-solution go.mod --allow-writes \
+  --file internal/language/policy.go --symbol 'Kind.SkipDir(string)' \
+  --new-name ShouldSkipDir
+```
+
+Save the successful receipt's operation ID. Inspect the diff, run
+`go build ./...` and check formatting with `gofmt -l`. To discard the
+exercise, substitute that ID below and check the original tree is back.
+
+```sh
+omform undo --root "$PWD" --trust-solution go.mod --allow-writes \
+  --operation-id "$id"
+```
+
+Decide whether to keep each change before applying another or running
+`gofmt -w`. Only the latest operation is undoable. Even whitespace changes
+in a touched file can block Undo. On refusal, inspect the receipt and
+current diff. Record any manual repairs and unsupported scopes at handoff.
+
 ## GitFlow and Conventional Commits
 
 Start a short topic branch from `dev` and target `dev` for review.

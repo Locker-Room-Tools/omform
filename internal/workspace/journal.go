@@ -207,7 +207,7 @@ func (op *operation) valid(g *Grant, committed bool) bool {
 	// Older records have only positional hashes and require an evaluated grant.
 	named := len(op.InputPaths) != 0
 	if named {
-		if g.worktree == nil || (len(op.InputPaths) == 1 && !language.ForEntry(g.scope).SingleInput()) || op.InputPaths[0] != g.scope || len(op.InputPaths) != len(op.Projects) {
+		if g.worktree == nil || (len(op.InputPaths) == 1 && !language.ForEntry(g.scope).AllowsEntryOnly()) || op.InputPaths[0] != g.scope || len(op.InputPaths) != len(op.Projects) {
 			return false
 		}
 		for _, path := range op.InputPaths {

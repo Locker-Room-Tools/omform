@@ -57,7 +57,7 @@ func serve(command string, args []string) error {
 		return fmt.Errorf("usage: omform %s --root /path --trust-solution path/to/App.slnx (serve also accepts tsconfig.json or go.mod)", command)
 	}
 	kind := language.ForEntry(solution)
-	if kind != language.Unknown && !kind.Disposable() && command == "disposable" {
+	if kind != language.Unknown && !kind.SupportsDisposableCopy() && command == "disposable" {
 		return errors.New("Use serve on an existing worktree for TypeScript or Go")
 	}
 	ctx := context.Background()

@@ -150,7 +150,7 @@ func runCLI(command string, args []string) error {
 		if failed != nil {
 			return printReceipt(failed)
 		}
-		if kind != language.Unknown && !kind.ChangeSignature() {
+		if kind != language.Unknown && !kind.SupportsChangeSignature() {
 			return printReceipt(operationwire.Receipt{"status": "failed", "reason": "unsupported", "message": "Change Signature requires a C# solution."})
 		}
 	}

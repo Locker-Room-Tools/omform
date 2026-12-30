@@ -82,7 +82,7 @@ func validSource(scope, path string) bool {
 }
 
 func solutionGrant(solution string, projects, sources []string) (*Grant, error) {
-	if !fs.ValidPath(solution) || (len(projects) == 0 && !language.ForEntry(solution).SingleInput()) || len(sources) == 0 {
+	if !fs.ValidPath(solution) || (len(projects) == 0 && !language.ForEntry(solution).AllowsEntryOnly()) || len(sources) == 0 {
 		return nil, ErrUnauthorized
 	}
 	g := &Grant{scope: solution, projects: append([]string{solution}, projects...), sources: make(map[string]bool)}

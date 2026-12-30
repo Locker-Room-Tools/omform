@@ -24,7 +24,7 @@ func New(ops Operations) *mcp.Server {
 func NewFor(ops Operations, kind language.Kind) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: "omform", Version: version},
 		&mcp.ServerOptions{Capabilities: &mcp.ServerCapabilities{}})
-	if kind.ChangeSignature() {
+	if kind.SupportsChangeSignature() {
 		addSignature(s, ops)
 	}
 	rename := fields{"file", "symbol", "new_name"}
