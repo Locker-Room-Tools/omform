@@ -101,71 +101,90 @@ func (e Engine) Rename(ctx context.Context, before application.Snapshot, r appli
 		return nil, nil, "engine_failed"
 	}
 	defer os.RemoveAll(dir)
-	root, err := filepath.EvalSymlinks(dir)
+	base, err := filepath.EvalSymlinks(dir)
 	if err != nil {
 		return nil, nil, "engine_failed"
 	}
+	root := filepath.Join(base, "default")
 	if why := stage(root, before); why != "" {
 		return nil, nil, why
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	pkgs, why := load(ctx, root)
+	target, builds, why := inspect(ctx, root, before, r)
 	if why != "" {
 		return nil, nil, why
 	}
-	target, why := resolve(pkgs, root, r)
-	if why != "" {
-		return nil, nil, why
-	}
-	if excludedReference(root, pkgs, before, target) {
-		return nil, nil, "excluded_go_reference"
-	}
-	want := references(root, pkgs, target)
-	if !slices.Contains(want[r.File], target.offset) {
-		return nil, nil, "incomplete_project"
-	}
-	pos := fmt.Sprintf("%s:#%d", filepath.Join(root, r.File), target.offset)
-	cmd := exec.CommandContext(ctx, "gopls", "rename", "-w", pos, r.NewName)
-	cmd.Dir, cmd.Env = root, environment()
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		if bytes.Contains(out, []byte("conflict")) {
-			return nil, nil, "rename_conflict"
+	// Each gopls invocation must see the original snapshot, including shared files.
+	merged := make(map[string]application.Change)
+	for _, b := range builds {
+		if b.integration {
+			root = filepath.Join(base, "integration")
+			if why := stage(root, before); why != "" {
+				return nil, nil, why
+			}
 		}
-		return nil, nil, "engine_failed"
+		edits, why := b.rename(ctx, root, before, r, target)
+		if why != "" {
+			return nil, nil, why
+		}
+		for _, c := range edits {
+			if old, ok := merged[c.Path]; ok && !bytes.Equal(old.Data, c.Data) {
+				return nil, nil, "rename_conflict"
+			}
+			merged[c.Path] = c
+		}
 	}
-	changes, why := verify(root, before, want, target.name, r.NewName)
-	if why != "" {
-		return nil, nil, why
-	}
-	after, why := load(ctx, root)
-	if why != "" {
-		return nil, nil, "rename_conflict"
-	}
-	target.name = r.NewName
-	if !maps.EqualFunc(want, references(root, after, target), slices.Equal[[]int]) {
-		return nil, nil, "rename_conflict"
-	}
-	// Format only verified renames in previously clean files. Journal the final bytes.
-	for i, c := range changes {
+	paths := slices.Sorted(maps.Keys(merged))
+	changes := make([]application.Change, 0, len(paths))
+	for _, path := range paths {
+		c := merged[path]
+		// Format only verified renames in previously clean files. Journal the final bytes.
 		original := before[c.Path].Data
 		if clean, err := format.Source(original); err == nil && bytes.Equal(original, clean) {
 			formatted, err := format.Source(c.Data)
 			if err != nil {
 				return nil, nil, "engine_failed"
 			}
-			changes[i].Data = formatted
+			c.Data = formatted
 		}
+		changes = append(changes, c)
 	}
 	var inputs []string
 	if _, ok := before["go.sum"]; ok {
 		inputs = []string{"go.sum"}
 	}
-	if err := e.Authorize(inputs, slices.Sorted(maps.Keys(want))); err != nil {
+	if err := e.Authorize(inputs, paths); err != nil {
 		return nil, nil, "unauthorized"
 	}
 	return changes, nil, ""
+}
+
+func (b build) rename(ctx context.Context, root string, before application.Snapshot, r application.Rename, target target) ([]application.Change, string) {
+	want := b.want
+	pos := fmt.Sprintf("%s:#%d", filepath.Join(root, r.File), target.offset)
+	cmd := exec.CommandContext(ctx, "gopls", "rename", "-w", pos, r.NewName)
+	cmd.Dir, cmd.Env = root, environment(b.integration)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		if bytes.Contains(out, []byte("conflict")) {
+			return nil, "rename_conflict"
+		}
+		return nil, "engine_failed"
+	}
+	changes, why := verify(root, before, want, target.name, r.NewName)
+	if why != "" {
+		return nil, why
+	}
+	after, why := load(ctx, root, b.integration)
+	if why != "" {
+		return nil, "rename_conflict"
+	}
+	target.name = r.NewName
+	if !maps.EqualFunc(want, references(root, after, target), slices.Equal[[]int]) {
+		return nil, "rename_conflict"
+	}
+	return changes, ""
 }
 
 // Compare exact bytes, then translate the verified offsets for the second type check.

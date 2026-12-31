@@ -2,14 +2,17 @@
 package golang
 
 import (
+	"bytes"
 	"context"
 	"go/ast"
+	"go/build/constraint"
 	"go/scanner"
 	"go/token"
 	"go/types"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/Locker-Room-Tools/sifilis/internal/application"
@@ -42,8 +45,12 @@ func stage(root string, before application.Snapshot) string {
 	return ""
 }
 
-func environment() []string {
-	return append(os.Environ(), "GOENV=off", "GOWORK=off", "GOTOOLCHAIN=local", "GOPROXY=off", "GONOPROXY=none", "GOFLAGS=-mod=readonly", "GOPACKAGESDRIVER=off", "GO111MODULE=on")
+func environment(integration bool) []string {
+	flags := "GOFLAGS=-mod=readonly"
+	if integration {
+		flags += " -tags=integration"
+	}
+	return append(os.Environ(), "GOENV=off", "GOWORK=off", "GOTOOLCHAIN=local", "GOPROXY=off", "GONOPROXY=none", flags, "GOPACKAGESDRIVER=off", "GO111MODULE=on")
 }
 
 type target struct {
@@ -73,8 +80,8 @@ func signature(d *ast.FuncDecl) string {
 	return name + "(" + strings.Join(params, ", ") + ")"
 }
 
-func load(ctx context.Context, root string) ([]*packages.Package, string) {
-	cfg := &packages.Config{Dir: root, Env: environment(), Context: ctx, Mode: packages.LoadSyntax, Tests: true}
+func load(ctx context.Context, root string, integration bool) ([]*packages.Package, string) {
+	cfg := &packages.Config{Dir: root, Env: environment(integration), Context: ctx, Mode: packages.LoadSyntax, Tests: true}
 	pkgs, err := packages.Load(cfg, "./...")
 	if err != nil || len(pkgs) == 0 {
 		return nil, "incomplete_project"
@@ -158,17 +165,91 @@ func specialFunction(pkg, file, name string) bool {
 		strings.HasPrefix(name, "Benchmark") || strings.HasPrefix(name, "Fuzz") || strings.HasPrefix(name, "Example"))
 }
 
-// A build tag can hide an entire package from the package list. A matching selector
-// outside the typed set needs another build context to disambiguate it.
-func excludedReference(root string, pkgs []*packages.Package, before application.Snapshot, m target) bool {
-	active := map[string]bool{}
-	for _, p := range pkgs {
-		for _, file := range p.CompiledGoFiles {
-			active[file] = true
+// A negated tag can remove callers, so the tagged build never replaces the default.
+func usesIntegration(before application.Snapshot) bool {
+	for path, entry := range before {
+		if !strings.HasSuffix(path, ".go") || !bytes.Contains(entry.Data, []byte("integration")) {
+			continue
+		}
+		var scan scanner.Scanner
+		file := token.NewFileSet().AddFile(path, -1, len(entry.Data))
+		scan.Init(file, entry.Data, func(token.Position, string) {}, scanner.ScanComments)
+		for {
+			_, tok, line := scan.Scan()
+			if tok != token.COMMENT {
+				break
+			}
+			if expr, err := constraint.Parse(line); err == nil {
+				found := false
+				expr.Eval(func(tag string) bool {
+					if tag == "integration" {
+						found = true
+					}
+					return false
+				})
+				if found {
+					return true
+				}
+			}
 		}
 	}
+	return false
+}
+
+type build struct {
+	integration bool
+	want        sites
+}
+
+func inspect(ctx context.Context, root string, before application.Snapshot, r application.Rename) (target, []build, string) {
+	builds := []build{{}}
+	if usesIntegration(before) {
+		builds = append(builds, build{integration: true})
+	}
+	var selected target
+	active := sites{}
+	for i, b := range builds {
+		pkgs, why := load(ctx, root, b.integration)
+		if why != "" {
+			return target{}, nil, why
+		}
+		m, why := resolve(pkgs, root, r)
+		if why != "" {
+			return target{}, nil, why
+		}
+		if i > 0 && m != selected {
+			return target{}, nil, "rename_conflict"
+		}
+		selected = m
+		want := references(root, pkgs, m)
+		if !slices.Contains(want[r.File], m.offset) {
+			return target{}, nil, "incomplete_project"
+		}
+		builds[i].want = want
+		for _, p := range pkgs {
+			for _, file := range p.CompiledGoFiles {
+				path, err := filepath.Rel(root, file)
+				if err != nil {
+					return target{}, nil, "incomplete_project"
+				}
+				// Empty reference sets matter when a shared call binds elsewhere.
+				if previous, ok := active[path]; ok && !slices.Equal(previous, want[path]) {
+					return target{}, nil, "rename_conflict"
+				}
+				active[path] = want[path]
+			}
+		}
+	}
+	if excludedReference(active, before, selected) {
+		return target{}, nil, "excluded_go_reference"
+	}
+	return selected, builds, ""
+}
+
+// A build tag can hide an entire package from the package list.
+func excludedReference(active sites, before application.Snapshot, m target) bool {
 	for path, entry := range before {
-		if !strings.HasSuffix(path, ".go") || active[filepath.Join(root, path)] {
+		if _, ok := active[path]; !strings.HasSuffix(path, ".go") || ok {
 			continue
 		}
 		var scan scanner.Scanner

@@ -25,6 +25,7 @@ func checkGoWorktree(t *testing.T, bin string) {
 	}
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("GOCACHE", t.TempDir())
+	t.Run("builds", func(t *testing.T) { checkGoBuilds(t, bin) })
 	root := t.TempDir()
 	const scope = "go.mod"
 	const decl = "store.go"
@@ -164,5 +165,65 @@ func Use(s *store.Store[int]) int {
 	checkCLITree(t, root, manual)
 	writeCLIFile(t, path, data, 0600)
 	runCLIReceipt(t, bin, root, scope, "", undo...)
+	checkCLITree(t, root, original)
+}
+
+func checkGoBuilds(t *testing.T, bin string) {
+	root := t.TempDir()
+	const scope = "go.mod"
+	files := map[string]string{
+		scope:            "module example.test/store\ngo 1.26\n",
+		"store.go":       "package store\n\ntype Store struct{}\nfunc (Store) Get() {}\ntype Other struct{}\nfunc (Other) Get() {}\nfunc shared(s Selected) { s.Get() }\n",
+		"normal.go":      "//go:build !integration\n\npackage store\n\ntype Selected = Store\n\nfunc normal(s Store) { s.Get() }\n",
+		"tagged.go":      "//go:build integration\n\npackage store\n\ntype Selected = Store\n",
+		"tagged_test.go": "//go:build integration\n\npackage store\n\nfunc testOnly(s Store) { s.Get() }\n",
+	}
+	for path, data := range files {
+		writeCLIFile(t, filepath.Join(root, path), []byte(data), 0600)
+	}
+	args := []string{"rename", "--file", "store.go", "--symbol", "Store.Get()", "--new-name", "Fetch"}
+	for _, tc := range []struct{ replacement, reason string }{{"Other", "rename_conflict"}, {"Missing", "incomplete_project"}} {
+		writeCLIFile(t, filepath.Join(root, "tagged.go"), []byte(strings.Replace(files["tagged.go"], "= Store", "= "+tc.replacement, 1)), 0600)
+		unchanged := snapshot(t, root)
+		runCLIReceipt(t, bin, root, scope, tc.reason, args...)
+		checkCLITree(t, root, unchanged)
+	}
+	writeCLIFile(t, filepath.Join(root, "tagged.go"), []byte(files["tagged.go"]), 0600)
+	original := snapshot(t, root)
+	t.Run("second engine failure", func(t *testing.T) {
+		real, err := exec.LookPath("gopls")
+		if err != nil {
+			t.Fatal(err)
+		}
+		dir := t.TempDir()
+		t.Setenv("REAL_GOPLS", real)
+		t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+		writeCLIFile(t, filepath.Join(dir, "gopls"), []byte(`#!/bin/sh
+case "$GOFLAGS" in *-tags=integration*) exit 1 ;; esac
+exec "$REAL_GOPLS" "$@"
+`), 0700)
+		runCLIReceipt(t, bin, root, scope, "engine_failed", args...)
+		checkCLITree(t, root, original)
+	})
+	var result cliIntegrationReceipt
+	ctx := t.Context()
+	t.Run("MCP", func(t *testing.T) {
+		cmd := exec.CommandContext(ctx, bin, "serve", "--root", root, "--trust-solution", scope, "--allow-writes")
+		client := connect(t, &mcp.CommandTransport{Command: cmd})
+		text := call(t, client, "rename_symbol", `{"file":"store.go","symbol":"Store.Get()","new_name":"Fetch"}`, "")
+		if json.Unmarshal([]byte(text), &result) != nil || result.Edits != 4 || result.Files != 3 || result.ID == "" {
+			t.Fatal(text)
+		}
+	})
+	if result.ID == "" {
+		return
+	}
+	expected := maps.Clone(original)
+	for path, data := range files {
+		data = strings.Replace(data, "(Store) Get()", "(Store) Fetch()", 1)
+		expected[path] = sha256.Sum256([]byte(strings.ReplaceAll(data, "s.Get()", "s.Fetch()")))
+	}
+	checkCLITree(t, root, expected)
+	runCLIReceipt(t, bin, root, scope, "", "undo", "--operation-id", result.ID)
 	checkCLITree(t, root, original)
 }

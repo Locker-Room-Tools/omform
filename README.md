@@ -38,7 +38,7 @@ syntax. A successful edit still needs an independent build or test.
   pair. Keep relative config inheritance inside the checkout. The worker
   bundles TypeScript 6.0.3 and 3.9.7. Linked files are unsupported.
 - [Go method, function and type Rename](docs/go-rename.md) in one trusted module, using
-  the default build and cached dependencies. Supply Go and gopls on PATH.
+  cached dependencies and checking the default build plus `integration` when declared. Supply Go and gopls on PATH.
 - Undo covers the latest successful operation in a worktree. Keep the
   same home and worktree across restarts. Stop on a partial or unknown
   result and follow the recovery instructions.

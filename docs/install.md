@@ -56,8 +56,10 @@ another. Undo and recovery need no feed.
 
 For Go, verify `go version` and `gopls version` in the launching environment.
 Select a single trusted root module with cached dependencies. Omform uses
-the default build without custom tags, local toolchain selection and
-offline module resolution. It rejects nested modules, go.work, vendor
+the local toolchain and offline module resolution. When a Go build
+constraint mentions `integration`, both the default and integration builds
+must load and agree on the target. No extra flag is needed. Other tags
+and platforms are outside this check. It rejects nested modules, go.work, vendor
 directories and local replacements. Check other platforms and downstream
 modules separately. For a defined type use `--symbol 'type Store'`. For a package function use `--symbol 'Find(int)'`. For methods use the exact receiver type including
 the pointer where present. Keep the same export visibility.

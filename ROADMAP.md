@@ -34,5 +34,7 @@ Milestones describe outcomes independently of release numbers.
 
 | Milestone | Outcome |
 | --- | --- |
-| M22 · Refactoring expansion | Deliver the next operation justified by repeated manual work. |
-| M23 · Language expansion | Select the next language from observed demand. |
+| M22 · Go build coverage | Rename across default and integration builds with a single Undo. |
+| M23 · Go Change Signature | Evaluate adding a parameter with different arguments at production and test callers. |
+| M24 · C# and TypeScript Rename | Extend type Rename where consumer tasks justify it and bindings can be verified. |
+| M25 · Move Symbol | Compare a cross-namespace move against normal agent tools. |

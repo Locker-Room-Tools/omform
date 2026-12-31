@@ -16,8 +16,16 @@ Signature are unsupported. Avoid implicit entry points. Omform refuses
 init, main in package main, bodyless functions and functions prefixed
 with Test, Benchmark, Fuzz or Example in test files.
 
-Scope is the root module in the default build without custom tags, including active tests.
-Other platforms, build tags, consumers in other modules and reflection are
+Scope is the root module on the current platform, including active tests.
+Always check the default build. If a Go build constraint mentions
+`integration`, also check `-tags=integration` on the same snapshot.
+The declaration must resolve in both builds. A shared file must have
+identical reference sites in each, including an empty set. Require exact
+gopls edits and verify updated bindings separately on private copies.
+Combine disjoint files, count shared edits once and journal one operation.
+A failed load or conflicting binding blocks the entire rename.
+
+Other platforms, additional tags, consumers in other modules and reflection are
 outside this guarantee. A possible method selector or package identifier in an excluded Go file blocks
 the rename even if it might refer to a different receiver. Use a trusted Go toolchain and gopls on PATH with
 dependencies cached. Reject workspaces, nested modules, vendor trees and

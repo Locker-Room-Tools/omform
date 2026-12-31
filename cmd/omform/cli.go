@@ -73,7 +73,7 @@ func showCLIHelp(args []string) error {
 
 Use omform <command> --help for refactoring command examples. Each operation
 requires --root ABS, --trust-solution REL and --allow-writes. For TypeScript
-use --trust-solution tsconfig.json. For Go use --trust-solution go.mod (default build tags only). Quote the current overload signature, including
+use --trust-solution tsconfig.json. For Go use --trust-solution go.mod (default build plus integration when declared). Quote the current overload signature, including
 the owner and source parameter types. Each operation prints one JSON receipt
 to stdout. Failures report diagnostics to stderr and exit nonzero.
 C# rename, change-signature and serve accept --restore-from ABS to authorize

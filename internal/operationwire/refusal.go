@@ -9,7 +9,7 @@ func Refusal(code string) Receipt {
 	switch code {
 	case "excluded_go_reference":
 		reason = "incomplete_project"
-		message = "A Go file outside the active build may reference this symbol. Check build tags and platform-specific callers before renaming."
+		message = "A Go file outside the checked builds may reference this symbol. Check build tags and platform-specific callers before renaming."
 	case "missing_go_tools":
 		reason = "engine_failed"
 		message = "Put go and gopls on PATH for the Omform process."
