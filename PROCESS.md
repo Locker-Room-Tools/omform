@@ -62,8 +62,9 @@ omform undo --root "$PWD" --trust-solution go.mod --allow-writes \
   --operation-id "$id"
 ```
 
-Decide whether to keep each change before applying another or running
-`gofmt -w`. Only the latest operation is undoable. Even whitespace changes
+Omform keeps gofmt alignment in previously formatted files. Inspect
+unformatted files before running `gofmt -w`. Decide whether to keep each
+change before applying another. Only the latest operation is undoable. Even whitespace changes
 in a touched file can block Undo. On refusal, inspect the receipt and
 current diff. Record any manual repairs and unsupported scopes at handoff.
 

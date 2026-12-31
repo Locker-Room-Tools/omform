@@ -141,7 +141,7 @@ func (reply renameReply) validateRename(staged *workspace.Session, before map[st
 	owners := make(map[string]string)
 	for _, p := range reply.Projects {
 		for _, path := range p.Sources {
-			if owners[path] != "" {
+			if owners[path] != "" && owners[path] != p.Project {
 				return errIncompleteProject
 			}
 			owners[path] = p.Project

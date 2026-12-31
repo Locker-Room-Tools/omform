@@ -5,6 +5,7 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/json"
+	"go/format"
 	"maps"
 	"os"
 	"os/exec"
@@ -28,7 +29,7 @@ func checkGoWorktree(t *testing.T, bin string) {
 	const scope = "go.mod"
 	const decl = "store.go"
 	const caller = "client/use.go"
-	const source = `package store
+	const raw = `package store
 type Store[T any] struct{}
 // Get reads one item.
 func (*Store[T]) Get(a T) T { return a }
@@ -36,6 +37,11 @@ func (*Store[T]) Close() {}
 type Other struct{}
 func (Other) Get() {}
 `
+	formatted, err := format.Source([]byte(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := string(formatted)
 	const use = `package client
 import "example.test/store"
 func Use(s *store.Store[int]) int {
@@ -92,7 +98,12 @@ func Use(s *store.Store[int]) int {
 		return
 	}
 	expected := maps.Clone(original)
-	expected[decl] = sha256.Sum256([]byte(strings.Replace(source, "Get", "Lookup", 2)))
+	renamed := strings.Replace(source, "Get", "Lookup", 2)
+	clean, err := format.Source([]byte(renamed))
+	if err != nil || string(clean) == renamed {
+		t.Fatal("fixture must require realignment", err)
+	}
+	expected[decl] = sha256.Sum256(clean)
 	expected[caller] = sha256.Sum256([]byte(strings.ReplaceAll(use, "s.Get", "s.Lookup")))
 	checkCLITree(t, root, expected)
 	t.Setenv("PATH", "/usr/bin:/bin")

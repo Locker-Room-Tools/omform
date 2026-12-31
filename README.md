@@ -31,8 +31,8 @@ syntax. A successful edit still needs an independent build or test.
 
 ## Supported scope
 
-- C# method Rename and Change Signature in a trusted solution with one
-  evaluated target per project. NuGet preparation requires an explicit
+- C# method Rename across target frameworks when all contexts agree.
+  Change Signature requires one target per project. NuGet preparation requires an explicit
   local feed. Restart a prepared session before the next edit.
 - TypeScript method Rename in a single project or a referenced composite
   pair. Keep relative config inheritance inside the checkout. The worker

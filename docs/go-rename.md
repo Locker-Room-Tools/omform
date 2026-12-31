@@ -21,5 +21,8 @@ gopls edits to agree with the verified identifier locations, including a leading
 its own Go doc comment when present, and validate
 the result before granting host writes. Refuse missing targets, conflicts,
 incomplete loading and additional edits without changing the checkout.
+For files already formatted by gofmt, restore alignment after the verified
+rename. Preserve existing layout in unformatted files. Formatting after
+the operation can block Undo if it changes the recorded bytes.
 Only the host commits changes after rechecking the tree. Preserve the
 operation ID for restart Undo. Undo and recovery require no language server.

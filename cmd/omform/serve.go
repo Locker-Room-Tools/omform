@@ -19,7 +19,7 @@ import (
 
 func serve(command string, args []string) error {
 	var root, solution, feed string
-	allowWrites := false
+	var allowWrites, build bool
 	for len(args) > 0 {
 		if args[0] == "--allow-writes" {
 			if command != "serve" || allowWrites {
@@ -38,9 +38,10 @@ func serve(command string, args []string) error {
 				return errors.New("expected exactly one nonempty --root")
 			}
 			root = args[1]
-		case "--restore-from":
+		case "--restore-from", "--build-from":
+			build = args[0] == "--build-from"
 			if command != "serve" || feed != "" || args[1] == "" {
-				return errors.New("expected at most one nonempty --restore-from on serve")
+				return errors.New("expected at most one nonempty --restore-from or --build-from on serve")
 			}
 			feed = args[1]
 		case "--trust-solution":
@@ -73,7 +74,7 @@ func serve(command string, args []string) error {
 		}
 		return serveDisposable(ctx, session, engine)
 	}
-	return withWorktree(ctx, root, solution, feed, allowWrites, func(ops worktreeOperations) error {
+	return withWorktree(ctx, root, solution, feed, build, allowWrites, func(ops worktreeOperations) error {
 		server := mcpserver.NewFor(ops, kind)
 		if allowWrites {
 			mcpserver.AddRecovery(server, ops.recoverIncident)
@@ -90,9 +91,9 @@ type worktreeOperations struct {
 	recoverIncident func(context.Context, string) application.Outcome
 }
 
-func withWorktree(ctx context.Context, root, solution, feed string, allowWrites bool, run func(worktreeOperations) error) error {
+func withWorktree(ctx context.Context, root, solution, feed string, build, allowWrites bool, run func(worktreeOperations) error) error {
 	if feed != "" && language.ForEntry(solution) != language.CSharp {
-		return errors.New("--restore-from requires a C# solution")
+		return errors.New("--restore-from or --build-from requires a C# solution")
 	}
 	session, err := workspace.OpenWorktreeSession(root, solution)
 	if err != nil {
@@ -118,7 +119,7 @@ func withWorktree(ctx context.Context, root, solution, feed string, allowWrites 
 		return err
 	}
 	if feed != "" && err == nil {
-		cleanup, err := engine.Prepare(ctx, session, feed)
+		cleanup, err := engine.Prepare(ctx, session, feed, build)
 		if err != nil {
 			return err
 		}

@@ -37,6 +37,7 @@ func TestRenameSolution(t *testing.T) {
 	engine := Engine{DLL: worker(t)}
 	request := application.Rename{File: target, Symbol: "Orders.Process(int)", NewName: "ProcessOrder"}
 	for _, test := range []struct{ name, reason string }{
+		{"multi target", ""}, {"mixed bindings", "rename_conflict"}, {"multi signature", "unsupported"},
 		{"exact edits", ""}, {"mixed BOM", ""}, {"BOM caller", ""}, {"BOM signature", ""}, {"invalid encoding", "incomplete_project"}, {"ambiguous", "ambiguous_target"}, {"identifier", "invalid_name"}, {"linked target", "ambiguous_target"},
 		{"wrong signature", "symbol_not_found"}, {"missing import", "missing_msbuild_import"},
 		{"binding conflict", "rename_conflict"}, {"import drift", "stale"}, {"new caller", "stale"}, {"glob match", "stale"},
@@ -47,6 +48,21 @@ func TestRenameSolution(t *testing.T) {
 			r := request
 			var inject, data string
 			switch test.name {
+			case "multi target", "mixed bindings", "multi signature":
+				inputs[settings] = strings.Replace(inputs[settings], "<TargetFramework>net10.0</TargetFramework>", "<TargetFrameworks>netstandard2.1;net10.0</TargetFrameworks>", 1)
+				if test.name == "mixed bindings" {
+					inputs[caller] = `#if NETSTANDARD2_1
+using Selected = Orders;
+#else
+using Selected = Other;
+#endif
+class Other { public static int Process(int x) => x; public static int ProcessOrder(int x) => x; }
+class Post { int Run() => Selected.Process(42); }`
+				}
+				if test.name == "multi signature" {
+					r.NewName = ""
+					r.Changes = []application.SignatureEdit{{Add: "limit", Type: "int", Argument: "60"}}
+				}
 			case "mixed BOM":
 				inputs[target] = "\uFEFF" + service
 				inputs["app/Extra.cs"] = "\uFEFF" + inputs["app/Extra.cs"]

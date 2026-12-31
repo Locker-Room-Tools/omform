@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"go/ast"
+	"go/format"
 	"go/types"
 	"io/fs"
 	"maps"
@@ -125,6 +126,17 @@ func (e Engine) Rename(ctx context.Context, before application.Snapshot, r appli
 	target.name = r.NewName
 	if !maps.EqualFunc(want, references(root, after, target), slices.Equal[[]int]) {
 		return nil, nil, "rename_conflict"
+	}
+	// Format only verified renames in previously clean files. Journal the final bytes.
+	for i, c := range changes {
+		original := before[c.Path].Data
+		if clean, err := format.Source(original); err == nil && bytes.Equal(original, clean) {
+			formatted, err := format.Source(c.Data)
+			if err != nil {
+				return nil, nil, "engine_failed"
+			}
+			changes[i].Data = formatted
+		}
 	}
 	var inputs []string
 	if _, ok := before["go.sum"]; ok {

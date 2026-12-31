@@ -40,6 +40,17 @@ func TestSolutionRenameEvidence(t *testing.T) {
 		want   error
 	}{
 		{"valid", func(*renameReply) {}, nil},
+		{"shared source", func(reply *renameReply) {
+			second := reply.Projects[0]
+			second.Framework = "net8.0"
+			reply.Projects = append(reply.Projects, second)
+		}, nil},
+		{"duplicate source", func(reply *renameReply) {
+			reply.Projects[0].Sources = []string{source, source}
+		}, errIncompleteProject},
+		{"duplicate framework", func(reply *renameReply) {
+			reply.Projects = append(reply.Projects, reply.Projects[0])
+		}, errIncompleteProject},
 		{"method instead of parameter", func(*renameReply) {}, errWorker},
 		{"missing unchanged input", func(reply *renameReply) { delete(reply.Inputs, other) }, errIncompleteProject},
 		{"changed source", func(reply *renameReply) { reply.Inputs[source] = digest(nil) }, errStale},

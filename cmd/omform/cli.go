@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -51,7 +52,7 @@ func showCLIHelp(args []string) error {
 			return errors.New("unknown command; see omform --help")
 		}
 		if args[0] == "rename" || args[0] == "change-signature" {
-			fmt.Println("C# only: --restore-from ABS authorizes one private restore from a trusted local NuGet directory.")
+			fmt.Println("C# only: --restore-from ABS authorizes one private restore from a trusted local NuGet directory. Use --build-from ABS instead to also run a private Debug build.")
 		}
 		fmt.Println("Specify an absolute worktree root and a workspace-relative trusted solution. Keep the same HOME for Undo and Recover.")
 		return nil
@@ -75,7 +76,7 @@ use --trust-solution tsconfig.json. For Go use --trust-solution go.mod (default 
 the owner and source parameter types. Each operation prints one JSON receipt
 to stdout. Failures report diagnostics to stderr and exit nonzero.
 C# rename, change-signature and serve accept --restore-from ABS to authorize
-one private restore from a trusted local NuGet directory.
+one private restore from a trusted local NuGet directory. Use --build-from ABS instead to also run a private Debug build.
 
 Run edits in order in one shell command. Stream each receipt directly:
 
@@ -100,7 +101,7 @@ func parseCLI(command string, args []string) (map[string]string, error) {
 	for len(args) != 0 {
 		key := args[0]
 		args = args[1:]
-		if !slices.Contains(required, key) && !(key == "--restore-from" && (command == "rename" || command == "change-signature")) {
+		if !slices.Contains(required, key) && !((key == "--restore-from" || key == "--build-from") && (command == "rename" || command == "change-signature")) {
 			return nil, fmt.Errorf("unexpected argument %.64q; see omform %s --help", key, command)
 		}
 		if _, seen := values[key]; seen {
@@ -124,8 +125,13 @@ func parseCLI(command string, args []string) (map[string]string, error) {
 			return nil, fmt.Errorf("missing required argument %s", key)
 		}
 	}
-	if feed := values["--restore-from"]; feed != "" && (!filepath.IsAbs(feed) || language.ForEntry(values["--trust-solution"]) != language.CSharp) {
-		return nil, errors.New("--restore-from requires a C# solution and an absolute package directory")
+	if values["--restore-from"] != "" && values["--build-from"] != "" {
+		return nil, errors.New("choose only one of --restore-from and --build-from")
+	}
+	for _, key := range []string{"--restore-from", "--build-from"} {
+		if feed := values[key]; feed != "" && (!filepath.IsAbs(feed) || language.ForEntry(values["--trust-solution"]) != language.CSharp) {
+			return nil, fmt.Errorf("%s requires a C# solution and an absolute package directory", key)
+		}
 	}
 	return values, nil
 }
@@ -173,7 +179,7 @@ func runCLI(command string, args []string) error {
 
 func cliOperation(ctx context.Context, command string, flags map[string]string, r application.Rename) (operationwire.Receipt, error) {
 	var receipt operationwire.Receipt
-	err := withWorktree(ctx, flags["--root"], flags["--trust-solution"], flags["--restore-from"], true, func(ops worktreeOperations) error {
+	err := withWorktree(ctx, flags["--root"], flags["--trust-solution"], cmp.Or(flags["--restore-from"], flags["--build-from"]), flags["--build-from"] != "", true, func(ops worktreeOperations) error {
 		var err error
 		var out application.Outcome
 		switch command {

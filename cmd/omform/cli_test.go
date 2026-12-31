@@ -27,6 +27,8 @@ func TestCLIHelpAndInvalidArguments(t *testing.T) {
 		{"rename", []string{"--allow-writes", "--new-name", "--help"}, "missing value for --new-name"},
 		{"rename", []string{"--allow-writes", "--new-name", "Compute", "--restore-from", "relative"}, "absolute package directory"},
 		{"rename", []string{"--restore-from", "/feed", "--restore-from", "/other"}, "expected --restore-from exactly once"},
+		{"rename", []string{"--allow-writes", "--new-name", "Compute", "--build-from", "relative"}, "absolute package directory"},
+		{"rename", []string{"--allow-writes", "--new-name", "Compute", "--restore-from", "/feed", "--build-from", "/feed"}, "choose only one"},
 		{"rename", []string{"--allow-writes", "--scope", "all"}, "unexpected argument"},
 		{"rename", []string{"--allow-writes", "--allow-writes"}, "expected --allow-writes exactly once"},
 		{"change-signature", []string{"--allow-writes", "--changes", "[]"}, "nonempty array"},

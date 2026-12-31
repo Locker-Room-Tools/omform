@@ -40,7 +40,17 @@ recovery with the originating build before switching versions.
 For trusted C# projects requiring NuGet packages, append
 `--restore-from /absolute/local/feed` to `rename`, `change-signature` or
 `serve`. The local directory must contain all required versions. This
-authorizes one private restore. Trust the package and project build code.
+authorizes one private restore. For generators that require compiled
+tools, use `--build-from /absolute/local/feed` instead. It authorizes
+restore and a Debug build with `--no-restore` in the same private copy.
+Both options can execute project and package code with your permissions.
+Only use them with trusted inputs. The copy excludes Git metadata, so
+version tools may use a default version.
+
+Method Rename checks each declared target framework. Shared files must
+belong to one project and agree on every edit across contexts. Distinct
+target output paths are required. Change Signature, including parameter
+rename, requires a single target per project.
 Restart the prepared MCP server after a successful edit before asking for
 another. Undo and recovery need no feed.
 

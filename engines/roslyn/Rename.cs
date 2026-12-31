@@ -144,11 +144,16 @@ internal static partial class Rename
         int ByteOffset(string path, ReadOnlySpan<char> prefix) =>
             Utf8.GetByteCount(prefix) + (withBom.Contains(path) ? Encoding.UTF8.Preamble.Length : 0);
 
+        var multiTarget = before.Projects.GroupBy(p => p.FilePath).Any(g => g.Count() > 1);
+        if (multiTarget && (parameterName is not null || ordered is not null))
+            return Unsupported("unsupported");
         foreach (var source in before.Projects.SelectMany(p => p.Documents))
         {
             var path = Relative(source.FilePath!);
             // NuGet can include one read-only source in several projects. Check every binding.
-            if (texts.ContainsKey(path) && !path.StartsWith("obj/packages/", StringComparison.Ordinal))
+            if (texts.ContainsKey(path) && !path.StartsWith("obj/packages/", StringComparison.Ordinal) &&
+                (!multiTarget || source.GetLinkedDocumentIds().Length == 0 ||
+                 source.GetLinkedDocumentIds().Any(id => before.GetProject(id.ProjectId)?.FilePath != source.Project.FilePath)))
                 return path == file ? new { status = "ambiguous", reason = "multiple_bindings" }
                                     : Unsupported("incomplete_project");
             var text = await source.GetTextAsync();
@@ -197,6 +202,25 @@ internal static partial class Rename
             return Unsupported("incomplete_project");
         if (symbol is not { MethodKind: MethodKind.Ordinary } || symbol.DeclaringSyntaxReferences.Length != 1)
             return Unsupported("unsupported");
+
+        if (multiTarget)
+        {
+            foreach (var project in before.Projects.Where(p => p.FilePath == document.Project.FilePath && p.Id != document.Project.Id))
+            {
+                var linked = project.Documents.SingleOrDefault(d => d.FilePath == document.FilePath);
+                if (linked is null)
+                    return Unsupported("rename_conflict");
+                var other = (await linked.GetSemanticModelAsync())!;
+                var declarations = other.SyntaxTree.GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>()
+                    .Where(m => Signature(m).SequenceEqual(selectorTokens)).Take(2).ToArray();
+                if (declarations.Length != 1 || declarations[0].Identifier.Span != token.Span ||
+                    other.GetDeclaredSymbol(declarations[0]) is not IMethodSymbol method ||
+                    method.GetDocumentationCommentId() != symbol.GetDocumentationCommentId() ||
+                    method.RefKind != symbol.RefKind || method.IsStatic != symbol.IsStatic ||
+                    method.ReturnType.ToDisplayString() != symbol.ReturnType.ToDisplayString())
+                    return Unsupported("rename_conflict");
+            }
+        }
 
         var diagnostics = new List<Site>();
         ISymbol targetSymbol = symbol;
@@ -274,6 +298,7 @@ internal static partial class Rename
         if (newSpans is null)
             return Unsupported("rename_conflict");
 
+        var agreed = new Dictionary<string, TextSpan[]>(StringComparer.Ordinal);
         var replacements = new Dictionary<DocumentId, List<TextChange>>();
         foreach (var (path, id) in documents.OrderBy(entry => entry.Path, StringComparer.Ordinal))
         {
@@ -300,6 +325,12 @@ internal static partial class Rename
                     .ContentEquals(await newDocument.GetTextAsync()))
                 return Unsupported("rename_conflict");
 
+            if (!agreed.TryAdd(path, oldLocations))
+            {
+                if (!agreed[path].SequenceEqual(oldLocations))
+                    return Unsupported("rename_conflict");
+                continue;
+            }
             if (oldLocations.Length != 0)
                 replacements[id] = (await newDocument.GetTextChangesAsync(oldDocument)).ToList();
         }
@@ -369,6 +400,8 @@ internal static partial class Rename
         HashSet<(DocumentId, int)>? omissions = null)
     {
         var locations = new List<(DocumentId Document, TextSpan Span)> { (declaration, identifier) };
+        foreach (var id in solution.GetDocument(declaration)!.GetLinkedDocumentIds())
+            locations.Add((id, identifier));
         var references = await SymbolFinder.FindReferencesAsync(symbol, solution);
         foreach (var reference in references.SelectMany(group => group.Locations))
         {

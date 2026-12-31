@@ -22,6 +22,9 @@ func Refusal(code string) Receipt {
 	case "missing_restore_assets":
 		reason = "incomplete_project"
 		message = "NuGet assets are missing in the private copy. For a trusted solution, restart with --restore-from and an absolute local package directory."
+	case "build_failed":
+		reason = "incomplete_project"
+		message = "Private Debug build failed. Verify dotnet build on a trusted clean copy."
 	case "restore_failed":
 		reason = "incomplete_project"
 		message = "Private restore failed. Verify the selected solution and all required versions in the local NuGet feed."
@@ -36,7 +39,7 @@ func Refusal(code string) Receipt {
 		message = "MSBuild could not resolve an import (MSB4019). Check the imported props or targets in the selected build environment."
 	case "multiple_project_contexts":
 		reason = "incomplete_project"
-		message = "A project loaded more than once. Check target frameworks. Only one evaluated target per project is supported."
+		message = "Could not match every target framework to a unique project output. Check target frameworks and output paths."
 	case "unsupported_mjs", "unsupported_cjs", "unsupported_mts", "unsupported_cts", "unsupported_tsx", "unsupported_jsx", "unsupported_ts", "unsupported_js", "unsupported_json":
 		reason = "unsupported"
 		ext := strings.TrimPrefix(code, "unsupported_")
