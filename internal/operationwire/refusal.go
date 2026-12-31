@@ -9,7 +9,7 @@ func Refusal(code string) Receipt {
 	switch code {
 	case "excluded_go_reference":
 		reason = "incomplete_project"
-		message = "A Go file outside the active build may reference this method. Check build tags and platform-specific callers before renaming."
+		message = "A Go file outside the active build may reference this symbol. Check build tags and platform-specific callers before renaming."
 	case "missing_go_tools":
 		reason = "engine_failed"
 		message = "Put go and gopls on PATH for the Omform process."
@@ -63,7 +63,7 @@ func Refusal(code string) Receipt {
 	case "incomplete_project":
 		message = "Verify the selected entry, its references and dependencies in a clean build of a trusted copy."
 	case "symbol_not_found":
-		message = "Check the declaration file and current Owner.method(types) spelling, including generics and modifiers. Check any referenced parameter names."
+		message = "Check the declaration file and current Owner.method(types) spelling, including generics and modifiers. For Go also check type Name or Func(types). Check any referenced parameter names."
 	case "ambiguous_target":
 		message = "The selector is not unique. Check the declaration file, overload types and project membership. Retry only with a unique target."
 	case "invalid_name":

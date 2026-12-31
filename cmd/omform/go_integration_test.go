@@ -36,6 +36,8 @@ func (*Store[T]) Get(a T) T { return a }
 func (*Store[T]) Close() {}
 type Other struct{}
 func (Other) Get() {}
+func Find(i int) int { return i }
+func (Other) Find() {}
 `
 	formatted, err := format.Source([]byte(raw))
 	if err != nil {
@@ -46,6 +48,9 @@ func (Other) Get() {}
 import "example.test/store"
 func Use(s *store.Store[int]) int {
  store.Other{}.Get()
+ store.Other{}.Find()
+ lookup := store.Find
+ _ = lookup(store.Find(1))
  f:=s.Get
  return f(s.Get(1))
 }
@@ -81,8 +86,48 @@ func Use(s *store.Store[int]) int {
 		}
 	})
 	checkCLITree(t, root, original)
+	t.Run("package type", func(t *testing.T) {
+		rename := []string{"rename", "--file", decl, "--symbol", "type Store", "--new-name", "Other"}
+		runCLIReceipt(t, bin, root, scope, "rename_conflict", rename...)
+		checkCLITree(t, root, original)
+		rename[len(rename)-1] = "Bucket"
+		result := runCLIReceipt(t, bin, root, scope, "", rename...)
+		want := maps.Clone(original)
+		want[decl] = sha256.Sum256([]byte(strings.ReplaceAll(source, "Store", "Bucket")))
+		want[caller] = sha256.Sum256([]byte(strings.ReplaceAll(use, "store.Store", "store.Bucket")))
+		checkCLITree(t, root, want)
+		runCLIReceipt(t, bin, root, scope, "", "undo", "--operation-id", result.ID)
+		checkCLITree(t, root, original)
+	})
 	var receipt cliIntegrationReceipt
 	ctx := t.Context()
+	t.Run("package function", func(t *testing.T) {
+		var result cliIntegrationReceipt
+		t.Run("MCP", func(t *testing.T) {
+			cmd := exec.CommandContext(ctx, bin, "serve", "--root", root, "--trust-solution", scope, "--allow-writes")
+			client := connect(t, &mcp.CommandTransport{Command: cmd})
+			call(t, client, "rename_symbol", `{"file":"store.go","symbol":"Find(string)","new_name":"Search"}`, "symbol_not_found")
+			call(t, client, "rename_symbol", `{"file":"store.go","symbol":"Find(int)","new_name":"Other"}`, "rename_conflict")
+			checkCLITree(t, root, original)
+			text := call(t, client, "rename_symbol", `{"file":"store.go","symbol":"Find(int)","new_name":"Search"}`, "")
+			if json.Unmarshal([]byte(text), &result) != nil || result.Edits != 3 || result.Files != 2 || result.ID == "" {
+				t.Fatal(text)
+			}
+		})
+		if result.ID == "" {
+			return
+		}
+		want := maps.Clone(original)
+		updated, err := format.Source([]byte(strings.Replace(source, "func Find(", "func Search(", 1)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		want[decl] = sha256.Sum256(updated)
+		want[caller] = sha256.Sum256([]byte(strings.ReplaceAll(use, "store.Find", "store.Search")))
+		checkCLITree(t, root, want)
+		runCLIReceipt(t, bin, root, scope, "", "undo", "--operation-id", result.ID)
+		checkCLITree(t, root, original)
+	})
 	t.Run("MCP", func(t *testing.T) {
 		cmd := exec.CommandContext(ctx, bin, "serve", "--root", root, "--trust-solution", scope, "--allow-writes")
 		client := connect(t, &mcp.CommandTransport{Command: cmd})
@@ -94,7 +139,7 @@ func Use(s *store.Store[int]) int {
 			t.Fatal(text)
 		}
 	})
-	if t.Failed() {
+	if t.Failed() || receipt.ID == "" {
 		return
 	}
 	expected := maps.Clone(original)

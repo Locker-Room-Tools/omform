@@ -1,4 +1,4 @@
-// Package golang validates gopls method edits against a typed module snapshot.
+// Package golang validates gopls rename edits against a typed module snapshot.
 package golang
 
 import (
@@ -46,20 +46,31 @@ func environment() []string {
 	return append(os.Environ(), "GOENV=off", "GOWORK=off", "GOTOOLCHAIN=local", "GOPROXY=off", "GONOPROXY=none", "GOFLAGS=-mod=readonly", "GOPACKAGESDRIVER=off", "GO111MODULE=on")
 }
 
-type method struct {
+type target struct {
 	pkg, owner, name string
 	offset           int
 }
 
 func signature(d *ast.FuncDecl) string {
-	recv := d.Recv.List[0].Type
+	name := d.Name.Name
+	if d.Recv != nil {
+		name = types.ExprString(d.Recv.List[0].Type) + "." + name
+	} else if d.Type.TypeParams != nil {
+		var names []string
+		for _, group := range d.Type.TypeParams.List {
+			for _, id := range group.Names {
+				names = append(names, id.Name)
+			}
+		}
+		name += "[" + strings.Join(names, ", ") + "]"
+	}
 	var params []string
 	for _, p := range d.Type.Params.List {
 		for range max(1, len(p.Names)) {
 			params = append(params, types.ExprString(p.Type))
 		}
 	}
-	return types.ExprString(recv) + "." + d.Name.Name + "(" + strings.Join(params, ", ") + ")"
+	return name + "(" + strings.Join(params, ", ") + ")"
 }
 
 func load(ctx context.Context, root string) ([]*packages.Package, string) {
@@ -76,45 +87,80 @@ func load(ctx context.Context, root string) ([]*packages.Package, string) {
 	return pkgs, ""
 }
 
-func resolve(pkgs []*packages.Package, root string, r application.Rename) (method, string) {
-	var target method
+func resolve(pkgs []*packages.Package, root string, r application.Rename) (target, string) {
+	var found target
 	for _, p := range pkgs {
 		for _, file := range p.Syntax {
 			if p.Fset.PositionFor(file.Pos(), false).Filename != filepath.Join(root, r.File) {
 				continue
 			}
 			for _, decl := range file.Decls {
-				d, ok := decl.(*ast.FuncDecl)
-				if !ok || d.Recv == nil || signature(d) != r.Symbol {
+				var id *ast.Ident
+				var owner string
+				switch d := decl.(type) {
+				case *ast.FuncDecl:
+					if d.Name.Name == "_" || signature(d) != r.Symbol {
+						continue
+					}
+					id = d.Name
+					fn, ok := p.TypesInfo.Defs[id].(*types.Func)
+					if !ok {
+						return target{}, "incomplete_project"
+					}
+					if recv := fn.Signature().Recv(); recv != nil {
+						owner = types.TypeString(recv.Type(), nil)
+					} else if d.Body == nil || specialFunction(p.Name, r.File, id.Name) || specialFunction(p.Name, r.File, r.NewName) {
+						return target{}, "unsupported"
+					}
+				case *ast.GenDecl:
+					if d.Tok != token.TYPE {
+						continue
+					}
+					for _, spec := range d.Specs {
+						t := spec.(*ast.TypeSpec)
+						if t.Name.Name != "_" && "type "+t.Name.Name == r.Symbol {
+							if t.Assign.IsValid() {
+								return target{}, "unsupported"
+							}
+							id = t.Name
+						}
+					}
+				}
+				if id == nil {
 					continue
 				}
 				if ast.IsGenerated(file) {
-					return method{}, "unsupported"
+					return target{}, "unsupported"
 				}
-				fn, ok := p.TypesInfo.Defs[d.Name].(*types.Func)
-				if !ok {
-					return method{}, "incomplete_project"
+				m := target{p.PkgPath, owner, id.Name, p.Fset.PositionFor(id.Pos(), false).Offset}
+				if found.name != "" && found != m {
+					return target{}, "ambiguous_target"
 				}
-				m := method{p.PkgPath, types.TypeString(fn.Signature().Recv().Type(), nil), fn.Name(), p.Fset.PositionFor(d.Name.Pos(), false).Offset}
-				if target.name != "" && target != m {
-					return method{}, "ambiguous_target"
-				}
-				target = m
+				found = m
 			}
 		}
 	}
-	if target.name == "" {
-		return method{}, "symbol_not_found"
+	if found.name == "" {
+		return target{}, "symbol_not_found"
 	}
-	if !token.IsIdentifier(r.NewName) || r.NewName == "_" || r.NewName == target.name || ast.IsExported(r.NewName) != ast.IsExported(target.name) {
-		return method{}, "invalid_name"
+	if !token.IsIdentifier(r.NewName) || r.NewName == "_" || r.NewName == found.name || ast.IsExported(r.NewName) != ast.IsExported(found.name) {
+		return target{}, "invalid_name"
 	}
-	return target, ""
+	return found, ""
+}
+
+// Entry points have implicit callers that a reference search cannot verify.
+func specialFunction(pkg, file, name string) bool {
+	if name == "init" || (pkg == "main" && name == "main") {
+		return true
+	}
+	return strings.HasSuffix(file, "_test.go") && (strings.HasPrefix(name, "Test") ||
+		strings.HasPrefix(name, "Benchmark") || strings.HasPrefix(name, "Fuzz") || strings.HasPrefix(name, "Example"))
 }
 
 // A build tag can hide an entire package from the package list. A matching selector
 // outside the typed set needs another build context to disambiguate it.
-func excludedSelector(root string, pkgs []*packages.Package, before application.Snapshot, name string) bool {
+func excludedReference(root string, pkgs []*packages.Package, before application.Snapshot, m target) bool {
 	active := map[string]bool{}
 	for _, p := range pkgs {
 		for _, file := range p.CompiledGoFiles {
@@ -134,7 +180,7 @@ func excludedSelector(root string, pkgs []*packages.Package, before application.
 			if tok == token.EOF {
 				break
 			}
-			if dot && tok == token.IDENT && text == name {
+			if (dot || m.owner == "") && tok == token.IDENT && text == m.name {
 				return true
 			}
 			dot = tok == token.PERIOD

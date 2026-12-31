@@ -30,7 +30,7 @@ func NewFor(ops Operations, kind language.Kind) *mcp.Server {
 	rename := fields{"file", "symbol", "new_name"}
 	description := "Rename one C# method. Use a workspace-relative file and its current source signature, e.g. Orders.Process(int) or Outer<T>.Inner.Map<U>(T, ref U). Include nested types, generic parameters, type spelling, nullable marks and parameter modifiers including this on extension receivers. Omit the owner namespace, return type, parameter names, constraints and defaults."
 	if kind == language.Go {
-		description = "Rename a Go method across packages in the default module build (no custom tags). Give its relative declaration file and current signature, e.g. Store.Get(string) or *Cache[T].Put(T, T). Keep the receiver pointer. Omit parameter names and results. Preserve visibility."
+		description = "Rename a Go method, package function or defined type across packages in the default module build (no custom tags). Give its relative declaration file and current signature, e.g. type Store (omit type parameters), Find(int), Map[T](T) or *Cache[T].Put(T, T). Keep the receiver pointer. Omit parameter names and results. Preserve visibility."
 	} else if kind == language.TypeScript {
 		description = "Rename a TypeScript class method across referenced projects. Use a workspace-relative file and current signature, e.g. Formatter.format(string, number). Include class and method generic names and exact parameter types. Omit outer parameter names, optional markers, defaults and return type."
 	}

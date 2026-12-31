@@ -28,11 +28,11 @@ Milestones describe outcomes independently of release numbers.
 | M18 · Go support | Rename a method across packages in a Go module through CLI and MCP and undo after restart. | Done · local candidate |
 | M19 · Self-hosted dogfooding | Use Omform in its own development and record manual repairs and refusals. | Done |
 | M20 · Compatibility | Preserve Go formatting through Undo and rename a shared C# method across target frameworks. | Done · local candidate |
+| M21 · Rename coverage | Rename a defined type or package function across a Go module using the existing Rename tool. | Local candidate |
 
 ## Following milestones
 
 | Milestone | Outcome |
 | --- | --- |
-| M21 · Rename coverage | Support additional symbol kinds justified by observed usage. |
 | M22 · Refactoring expansion | Deliver the next operation justified by repeated manual work. |
 | M23 · Language expansion | Select the next language from observed demand. |

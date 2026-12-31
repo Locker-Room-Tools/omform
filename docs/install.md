@@ -59,7 +59,7 @@ Select a single trusted root module with cached dependencies. Omform uses
 the default build without custom tags, local toolchain selection and
 offline module resolution. It rejects nested modules, go.work, vendor
 directories and local replacements. Check other platforms and downstream
-modules separately. Use the declaration's exact receiver type including
+modules separately. For a defined type use `--symbol 'type Store'`. For a package function use `--symbol 'Find(int)'`. For methods use the exact receiver type including
 the pointer where present. Keep the same export visibility.
 
 ```sh

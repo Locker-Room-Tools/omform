@@ -27,23 +27,32 @@ type Engine struct {
 // Package test variants may contribute the same physical identifier twice.
 type sites map[string][]int
 
-func references(root string, pkgs []*packages.Package, m method) sites {
+func references(root string, pkgs []*packages.Package, m target) sites {
 	found := sites{}
 	for _, p := range pkgs {
 		collect := func(id *ast.Ident, obj types.Object, doc *ast.CommentGroup) {
-			fn, ok := obj.(*types.Func)
-			if !ok || fn.Pkg() == nil || fn.Name() != m.name || fn.Pkg().Path() != m.pkg {
+			if obj == nil || obj.Pkg() == nil || obj.Name() != m.name || obj.Pkg().Path() != m.pkg {
 				return
 			}
-			recv := fn.Origin().Signature().Recv()
-			if recv == nil || types.TypeString(recv.Type(), nil) != m.owner {
-				return
+			if m.owner == "" {
+				if obj.Parent() != obj.Pkg().Scope() {
+					return
+				}
+			} else {
+				fn, ok := obj.(*types.Func)
+				if !ok {
+					return
+				}
+				recv := fn.Origin().Signature().Recv()
+				if recv == nil || types.TypeString(recv.Type(), nil) != m.owner {
+					return
+				}
 			}
 			pos := p.Fset.PositionFor(id.Pos(), false)
 			path, err := filepath.Rel(root, pos.Filename)
 			if err == nil && filepath.IsLocal(path) {
 				found[path] = append(found[path], pos.Offset)
-				// gopls also renames the leading method name in its Go doc comment.
+				// gopls also renames the leading declaration name in its Go doc comment.
 				if doc != nil && strings.HasPrefix(doc.List[0].Text, "// "+m.name+" ") {
 					found[path] = append(found[path], p.Fset.PositionFor(doc.Pos(), false).Offset+len("// "))
 				}
@@ -51,8 +60,19 @@ func references(root string, pkgs []*packages.Package, m method) sites {
 		}
 		for _, file := range p.Syntax {
 			for _, decl := range file.Decls {
-				if d, ok := decl.(*ast.FuncDecl); ok && d.Recv != nil {
+				switch d := decl.(type) {
+				case *ast.FuncDecl:
 					collect(d.Name, p.TypesInfo.Defs[d.Name], d.Doc)
+				case *ast.GenDecl:
+					for _, spec := range d.Specs {
+						if t, ok := spec.(*ast.TypeSpec); ok {
+							doc := t.Doc
+							if !d.Lparen.IsValid() {
+								doc = d.Doc
+							}
+							collect(t.Name, p.TypesInfo.Defs[t.Name], doc)
+						}
+					}
 				}
 			}
 		}
@@ -98,7 +118,7 @@ func (e Engine) Rename(ctx context.Context, before application.Snapshot, r appli
 	if why != "" {
 		return nil, nil, why
 	}
-	if excludedSelector(root, pkgs, before, target.name) {
+	if excludedReference(root, pkgs, before, target) {
 		return nil, nil, "excluded_go_reference"
 	}
 	want := references(root, pkgs, target)
