@@ -80,11 +80,19 @@ func signature(d *ast.FuncDecl) string {
 	return name + "(" + strings.Join(params, ", ") + ")"
 }
 
-func load(ctx context.Context, root string, integration bool) ([]*packages.Package, string) {
-	cfg := &packages.Config{Dir: root, Env: environment(integration), Context: ctx, Mode: packages.LoadSyntax, Tests: true}
+func readPackages(ctx context.Context, root string, integration bool, mode packages.LoadMode) ([]*packages.Package, string) {
+	cfg := &packages.Config{Dir: root, Env: environment(integration), Context: ctx, Mode: mode, Tests: true}
 	pkgs, err := packages.Load(cfg, "./...")
 	if err != nil || len(pkgs) == 0 {
 		return nil, "incomplete_project"
+	}
+	return pkgs, ""
+}
+
+func load(ctx context.Context, root string, integration bool) ([]*packages.Package, string) {
+	pkgs, why := readPackages(ctx, root, integration, packages.LoadSyntax)
+	if why != "" {
+		return nil, why
 	}
 	for _, p := range pkgs {
 		if len(p.Errors) > 0 || p.IllTyped {
@@ -149,6 +157,9 @@ func resolve(pkgs []*packages.Package, root string, r application.Rename) (targe
 	}
 	if found.name == "" {
 		return target{}, "symbol_not_found"
+	}
+	if len(r.Changes) != 0 {
+		return found, ""
 	}
 	if !token.IsIdentifier(r.NewName) || r.NewName == "_" || r.NewName == found.name || ast.IsExported(r.NewName) != ast.IsExported(found.name) {
 		return target{}, "invalid_name"
@@ -221,7 +232,7 @@ func inspect(ctx context.Context, root string, before application.Snapshot, r ap
 			return target{}, nil, "rename_conflict"
 		}
 		selected = m
-		want := references(root, pkgs, m)
+		want := references(root, pkgs, m, len(r.Changes) == 0)
 		if !slices.Contains(want[r.File], m.offset) {
 			return target{}, nil, "incomplete_project"
 		}

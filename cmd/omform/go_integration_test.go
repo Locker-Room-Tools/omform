@@ -25,6 +25,7 @@ func checkGoWorktree(t *testing.T, bin string) {
 	}
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("GOCACHE", t.TempDir())
+	t.Run("signature", func(t *testing.T) { checkGoSignature(t, bin) })
 	t.Run("builds", func(t *testing.T) { checkGoBuilds(t, bin) })
 	root := t.TempDir()
 	const scope = "go.mod"
@@ -224,6 +225,68 @@ exec "$REAL_GOPLS" "$@"
 		expected[path] = sha256.Sum256([]byte(strings.ReplaceAll(data, "s.Get()", "s.Fetch()")))
 	}
 	checkCLITree(t, root, expected)
+	runCLIReceipt(t, bin, root, scope, "", "undo", "--operation-id", result.ID)
+	checkCLITree(t, root, original)
+}
+
+func checkGoSignature(t *testing.T, bin string) {
+	root := t.TempDir()
+	const scope = "go.mod"
+	const decl = "package store\nfunc Get(id int) {}\n"
+	const caller = "package store\nfunc use() { Get(1) }\n"
+	for path, data := range map[string]string{scope: "module example.test/store\ngo 1.26\n", "store.go": decl, "use.go": caller} {
+		writeCLIFile(t, filepath.Join(root, path), []byte(data), 0600)
+	}
+	original := snapshot(t, root)
+	args := []string{"change-signature", "--file", "store.go", "--symbol", "Get(int)", "--changes"}
+	for changes, reason := range map[string]string{
+		`[{"add":"ok","type":"bool","argument":"1"}]`:   "signature_conflict",
+		`[{"add":"ok","type":"bool","argument":""}]`:    "invalid_arguments",
+		`[{"add":"ok","type":"bool","default":"true"}]`: "unsupported",
+		`[{"add":"ok","type":"bool","position":0}]`:     "unsupported",
+		`[{"rename":"id","to":"key"}]`:                  "unsupported",
+		`[{"add":"ok","type":"bool"},{"remove":"id"}]`:  "unsupported",
+	} {
+		runCLIReceipt(t, bin, root, scope, reason, append(args, changes)...)
+		checkCLITree(t, root, original)
+	}
+	got := runCLIReceipt(t, bin, root, scope, "", append(args, `[{"add":"ok","type":"bool","argument":"false","position":1}]`)...)
+	want := maps.Clone(original)
+	want["store.go"] = sha256.Sum256([]byte("package store\nfunc Get(id int, ok bool) {}\n"))
+	want["use.go"] = sha256.Sum256([]byte("package store\nfunc use() { Get(1, false) }\n"))
+	checkCLITree(t, root, want)
+	runCLIReceipt(t, bin, root, scope, "", "undo", "--operation-id", got.ID)
+	checkCLITree(t, root, original)
+	ctx := t.Context()
+	var result struct {
+		cliIntegrationReceipt
+		Diagnostics struct{ Errors int }
+	}
+	t.Run("MCP", func(t *testing.T) {
+		cmd := exec.CommandContext(ctx, bin, "serve", "--root", root, "--trust-solution", scope, "--allow-writes")
+		client := connect(t, &mcp.CommandTransport{Command: cmd})
+		list, err := client.ListTools(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, tool := range list.Tools {
+			if tool.Name == "change_signature" {
+				raw, err := json.Marshal(tool.InputSchema)
+				if err != nil || !strings.Contains(string(raw), `"maxItems":1`) || strings.Contains(string(raw), `"default"`) {
+					t.Fatal(string(raw), err)
+				}
+			}
+		}
+		text := call(t, client, "change_signature", `{"file":"store.go","symbol":"Get(int)","changes":[{"add":"ok","type":"bool"}]}`, "")
+		if json.Unmarshal([]byte(text), &result) != nil || result.ID == "" || result.Diagnostics.Errors != 1 || !strings.Contains(text, "missing_argument") {
+			t.Fatal(text)
+		}
+	})
+	if result.ID == "" {
+		return
+	}
+	want["use.go"] = original["use.go"]
+	checkCLITree(t, root, want)
 	runCLIReceipt(t, bin, root, scope, "", "undo", "--operation-id", result.ID)
 	checkCLITree(t, root, original)
 }

@@ -40,6 +40,8 @@ func showCLIHelp(args []string) error {
 			fmt.Println("omform rename --root /absolute/worktree --allow-writes --trust-solution tsconfig.json --file lib/formatter.ts --symbol 'Formatter.format(string, number)' --new-name render")
 			fmt.Printf("omform rename %s --file Library/Measurements.cs --symbol 'Measurements.Measure(int, int)' --new-name Compute\n", cliBinding)
 		case "change-signature":
+			fmt.Println(`Go: append one required parameter. Use one expression valid at every direct call. Omit argument to leave callers unchanged with missing_argument errors. Optional position must equal the current parameter count.`)
+			fmt.Println(`omform change-signature --root /absolute/worktree --allow-writes --trust-solution go.mod --file store.go --symbol '*Store.Get(string)' --changes '[{"add":"enabled","type":"bool","argument":"false"}]'`)
 			fmt.Println("Change one C# method signature. Supply a JSON array of edits in order, referring to current parameter names.")
 			fmt.Printf("omform change-signature %s --file Library/Measurements.cs --symbol 'Measurements.Compute(int, int)' --changes '[{\"rename\":\"minuend\",\"to\":\"left\"},{\"move\":\"left\",\"position\":1}]'\n", cliBinding)
 			fmt.Println("Edits support rename/to, move/position (zero-based), remove, add/type (optional position, default, argument), return_type and modifiers/set.")
@@ -64,7 +66,7 @@ func showCLIHelp(args []string) error {
 	fmt.Print(`Usage: omform <command> [options]
 
   rename             Rename a method, Go package function or Go defined type.
-  change-signature   Apply ordered changes to a C# method signature.
+  change-signature   Edit a C# method or append one Go parameter.
   undo               Restore the latest successful refactoring by operation ID.
   recover            Recover confirmed changes by recovery ID.
   serve              Start the MCP server with a trusted worktree.
@@ -158,7 +160,7 @@ func runCLI(command string, args []string) error {
 			return printReceipt(failed)
 		}
 		if kind != language.Unknown && !kind.SupportsChangeSignature() {
-			return printReceipt(operationwire.Receipt{"status": "failed", "reason": "unsupported", "message": "Change Signature requires a C# solution."})
+			return printReceipt(operationwire.Receipt{"status": "failed", "reason": "unsupported", "message": "Change Signature requires a C# solution or Go module."})
 		}
 	}
 

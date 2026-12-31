@@ -36,5 +36,6 @@ Milestones describe outcomes independently of release numbers.
 
 | Milestone | Outcome |
 | --- | --- |
+| M23.1 · Go parameter addition | Append a required Go parameter with a shared argument or explicit diagnostics. |
 | M24 · C# and TypeScript Rename | Extend type Rename where consumer tasks justify it and bindings can be verified. |
 | M25 · Move Symbol | Compare a cross-namespace move against normal agent tools. |

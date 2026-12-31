@@ -25,7 +25,7 @@ func NewFor(ops Operations, kind language.Kind) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: "omform", Version: version},
 		&mcp.ServerOptions{Capabilities: &mcp.ServerCapabilities{}})
 	if kind.SupportsChangeSignature() {
-		addSignature(s, ops)
+		addSignature(s, ops, kind)
 	}
 	rename := fields{"file", "symbol", "new_name"}
 	description := "Rename one C# method. Use a workspace-relative file and its current source signature, e.g. Orders.Process(int) or Outer<T>.Inner.Map<U>(T, ref U). Include nested types, generic parameters, type spelling, nullable marks and parameter modifiers including this on extension receivers. Omit the owner namespace, return type, parameter names, constraints and defaults."

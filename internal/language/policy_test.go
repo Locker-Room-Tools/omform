@@ -19,7 +19,7 @@ func TestPolicy(t *testing.T) {
 		if k.AllowsEntryOnly() != (ts || k == Go) {
 			t.Errorf("%q has incorrect entry-only policy", c.entry)
 		}
-		if k.SupportsDisposableCopy() != cs || k.SupportsChangeSignature() != cs {
+		if k.SupportsDisposableCopy() != cs || k.SupportsChangeSignature() != (cs || k == Go) {
 			t.Errorf("%q has incorrect operation capabilities", c.entry)
 		}
 		if k.SkipDir("bin") != cs || k.SkipDir("obj") != cs || k.SkipDir("src") {

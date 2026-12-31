@@ -27,7 +27,7 @@ type Engine struct {
 // Package test variants may contribute the same physical identifier twice.
 type sites map[string][]int
 
-func references(root string, pkgs []*packages.Package, m target) sites {
+func references(root string, pkgs []*packages.Package, m target, docs bool) sites {
 	found := sites{}
 	for _, p := range pkgs {
 		collect := func(id *ast.Ident, obj types.Object, doc *ast.CommentGroup) {
@@ -53,7 +53,7 @@ func references(root string, pkgs []*packages.Package, m target) sites {
 			if err == nil && filepath.IsLocal(path) {
 				found[path] = append(found[path], pos.Offset)
 				// gopls also renames the leading declaration name in its Go doc comment.
-				if doc != nil && strings.HasPrefix(doc.List[0].Text, "// "+m.name+" ") {
+				if docs && doc != nil && strings.HasPrefix(doc.List[0].Text, "// "+m.name+" ") {
 					found[path] = append(found[path], p.Fset.PositionFor(doc.Pos(), false).Offset+len("// "))
 				}
 			}
@@ -88,10 +88,16 @@ func references(root string, pkgs []*packages.Package, m target) sites {
 }
 
 func (e Engine) Rename(ctx context.Context, before application.Snapshot, r application.Rename) ([]application.Change, []application.Diagnostic, string) {
-	if r.Parameter != "" || len(r.Changes) > 0 || !strings.HasSuffix(r.File, ".go") {
+	if r.Parameter != "" || !strings.HasSuffix(r.File, ".go") {
 		return nil, nil, "unsupported"
 	}
-	for _, tool := range []string{"go", "gopls"} {
+	tools := []string{"go"}
+	if len(r.Changes) == 0 {
+		tools = append(tools, "gopls")
+	} else if len(r.Changes) != 1 || r.Changes[0].Add == "" || r.Changes[0].Default != "" {
+		return nil, nil, "unsupported"
+	}
+	for _, tool := range tools {
 		if _, err := exec.LookPath(tool); err != nil {
 			return nil, nil, "missing_go_tools"
 		}
@@ -115,6 +121,9 @@ func (e Engine) Rename(ctx context.Context, before application.Snapshot, r appli
 	if why != "" {
 		return nil, nil, why
 	}
+	if len(r.Changes) != 0 {
+		return e.addParameter(ctx, root, before, r, target, builds)
+	}
 	// Each gopls invocation must see the original snapshot, including shared files.
 	merged := make(map[string]application.Change)
 	for _, b := range builds {
@@ -135,11 +144,8 @@ func (e Engine) Rename(ctx context.Context, before application.Snapshot, r appli
 			merged[c.Path] = c
 		}
 	}
-	paths := slices.Sorted(maps.Keys(merged))
-	changes := make([]application.Change, 0, len(paths))
-	for _, path := range paths {
-		c := merged[path]
-		// Format only verified renames in previously clean files. Journal the final bytes.
+	for path, c := range merged {
+		// Format only verified edits in previously clean files. Journal the final bytes.
 		original := before[c.Path].Data
 		if clean, err := format.Source(original); err == nil && bytes.Equal(original, clean) {
 			formatted, err := format.Source(c.Data)
@@ -148,6 +154,16 @@ func (e Engine) Rename(ctx context.Context, before application.Snapshot, r appli
 			}
 			c.Data = formatted
 		}
+		merged[path] = c
+	}
+	return e.authorize(before, merged)
+}
+
+func (e Engine) authorize(before application.Snapshot, merged map[string]application.Change) ([]application.Change, []application.Diagnostic, string) {
+	paths := slices.Sorted(maps.Keys(merged))
+	changes := make([]application.Change, 0, len(paths))
+	for _, path := range paths {
+		c := merged[path]
 		changes = append(changes, c)
 	}
 	var inputs []string
@@ -181,7 +197,7 @@ func (b build) rename(ctx context.Context, root string, before application.Snaps
 		return nil, "rename_conflict"
 	}
 	target.name = r.NewName
-	if !maps.EqualFunc(want, references(root, after, target), slices.Equal[[]int]) {
+	if !maps.EqualFunc(want, references(root, after, target, true), slices.Equal[[]int]) {
 		return nil, "rename_conflict"
 	}
 	return changes, ""

@@ -54,7 +54,8 @@ rename, requires a single target per project.
 Restart the prepared MCP server after a successful edit before asking for
 another. Undo and recovery need no feed.
 
-For Go, verify `go version` and `gopls version` in the launching environment.
+For [Go parameter addition](go-rename.md#append-a-required-parameter), only Go is needed.
+For Go Rename, verify `go version` and `gopls version` in the launching environment.
 Select a single trusted root module with cached dependencies. Omform uses
 the local toolchain and offline module resolution. When a Go build
 constraint mentions `integration`, both the default and integration builds

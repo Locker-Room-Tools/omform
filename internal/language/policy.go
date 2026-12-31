@@ -51,5 +51,5 @@ func (k Kind) Source(name string) bool {
 
 func (k Kind) AllowsEntryOnly() bool         { return k == TypeScript || k == Go }
 func (k Kind) SkipDir(name string) bool      { return k == CSharp && (name == "bin" || name == "obj") }
-func (k Kind) SupportsChangeSignature() bool { return k == CSharp }
+func (k Kind) SupportsChangeSignature() bool { return k == CSharp || k == Go }
 func (k Kind) SupportsDisposableCopy() bool  { return k == CSharp }
