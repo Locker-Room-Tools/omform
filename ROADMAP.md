@@ -29,12 +29,12 @@ Milestones describe outcomes independently of release numbers.
 | M19 · Self-hosted dogfooding | Use Omform in its own development and record manual repairs and refusals. | Done |
 | M20 · Compatibility | Preserve Go formatting through Undo and rename a shared C# method across target frameworks. | Done · local candidate |
 | M21 · Rename coverage | Rename a defined type or package function across a Go module using the existing Rename tool. | Done · local candidate |
+| M22 · Go build coverage | Rename across default and integration builds with a single Undo. | Done · local candidate |
 
 ## Following milestones
 
 | Milestone | Outcome |
 | --- | --- |
-| M22 · Go build coverage | Rename across default and integration builds with a single Undo. |
 | M23 · Go Change Signature | Evaluate adding a parameter with different arguments at production and test callers. |
 | M24 · C# and TypeScript Rename | Extend type Rename where consumer tasks justify it and bindings can be verified. |
 | M25 · Move Symbol | Compare a cross-namespace move against normal agent tools. |
