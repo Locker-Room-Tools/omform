@@ -24,12 +24,14 @@ func New(ops Operations) *mcp.Server {
 func NewFor(ops Operations, kind language.Kind) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: "omform", Version: version},
 		&mcp.ServerOptions{Capabilities: &mcp.ServerCapabilities{}})
-	if kind.ChangeSignature() {
-		addSignature(s, ops)
+	if kind.SupportsChangeSignature() {
+		addSignature(s, ops, kind)
 	}
 	rename := fields{"file", "symbol", "new_name"}
-	description := "Rename one C# method. Use a workspace-relative file and its current source signature, e.g. Orders.Process(int) or Outer<T>.Inner.Map<U>(T, ref U). Include nested types, generic parameters, type spelling, nullable marks and parameter modifiers including this on extension receivers. Omit the owner namespace, return type, parameter names, constraints and defaults."
-	if kind == language.TypeScript {
+	description := "Rename one C# method or top-level class. Use a workspace-relative declaration file. For a class use 'type Widget' without type parameters. The file path stays unchanged. For a method use its current source signature, e.g. Orders.Process(int) or Outer<T>.Inner.Map<U>(T, ref U). Include nested types, generic parameters, type spelling, nullable marks and parameter modifiers including this on extension receivers. Omit the owner namespace, return type, parameter names, constraints and defaults."
+	if kind == language.Go {
+		description = "Rename a Go method, package function or defined type across packages in the default build and, when declared, the integration build. Give its relative declaration file and current signature, e.g. type Store (omit type parameters), Find(int), Map[T](T) or *Cache[T].Put(T, T). Keep the receiver pointer. Omit parameter names and results. Preserve visibility."
+	} else if kind == language.TypeScript {
 		description = "Rename a TypeScript class method across referenced projects. Use a workspace-relative file and current signature, e.g. Formatter.format(string, number). Include class and method generic names and exact parameter types. Omit outer parameter names, optional markers, defaults and return type."
 	}
 	s.AddTool(&mcp.Tool{Name: "rename_symbol", InputSchema: rename.schema(), Description: description}, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {

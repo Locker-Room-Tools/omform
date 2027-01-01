@@ -48,12 +48,37 @@ internal static class SolutionLoader
             ["BuildingInsideVisualStudio"] = "true",
             ["SolutionDir"] = Path.GetDirectoryName(path) + "/"
         };
+        if (Environment.GetEnvironmentVariable("OMFORM_PRIVATE_BUILD") == "1")
+        {
+            properties["DesignTimeBuild"] = "false";
+            properties["DisableRarCache"] = "true";
+            properties["DisablePackageAssetsCache"] = "true";
+            // Private copies omit Git metadata. MinVer reports its default version as a workspace failure.
+            properties["MSBuildWarningsAsMessages"] = "MINVER1001";
+        }
         // MSBuildWorkspace can omit unresolved references without a diagnostic.
         using var collection = new ProjectCollection(properties);
-        Dictionary<string, Microsoft.Build.Evaluation.Project> builds;
+        var builds = new Dictionary<(string File, string Output), Microsoft.Build.Evaluation.Project>();
         try
         {
-            builds = declared.ToDictionary(file => file, file => collection.LoadProject(Path.GetFullPath(file)));
+            foreach (var file in declared)
+            {
+                var outer = collection.LoadProject(Path.GetFullPath(file));
+                foreach (var import in outer.Imports)
+                    Dependency(import.ImportedProject.FullPath);
+                var frameworks = outer.GetPropertyValue("TargetFrameworks")
+                    .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                if (frameworks.Length == 0)
+                    frameworks = [outer.GetPropertyValue("TargetFramework")];
+                foreach (var framework in frameworks)
+                {
+                    var build = outer.GetPropertyValue("TargetFramework") == framework ? outer :
+                        collection.LoadProject(outer.FullPath, new Dictionary<string, string>(properties)
+                            { ["TargetFramework"] = framework }, null);
+                    if (framework.Length == 0 || !builds.TryAdd((file, build.GetPropertyValue("TargetPath")), build))
+                        return new { status = "incomplete_project", blocker = "multiple_project_contexts" };
+                }
+            }
         }
         catch (Microsoft.Build.Exceptions.InvalidProjectFileException ex) when (ex.ErrorCode is "MSB4278" or "MSB4019")
         {
@@ -87,11 +112,9 @@ internal static class SolutionLoader
         foreach (var project in solution.Projects)
         {
             var file = Input(project.FilePath);
-            if (builds.ContainsKey(file) && !declared.Contains(file))
+            if (project.ParseOptions is not CSharpParseOptions options || project.OutputFilePath is null ||
+                !builds.Remove((file, project.OutputFilePath), out var build))
                 return new { status = "incomplete_project", blocker = "multiple_project_contexts" };
-            if (project.ParseOptions is not CSharpParseOptions options || !declared.Remove(file))
-                throw new InvalidDataException($"Unexpected project: {file}");
-            var build = builds[file];
             var references = project.ProjectReferences.Select(r => Input(solution.GetProject(r.ProjectId)?.FilePath))
                 .Order(StringComparer.Ordinal).ToArray();
             foreach (var item in build.GetItems("ProjectReference"))
@@ -129,7 +152,7 @@ internal static class SolutionLoader
                 symbols = options.PreprocessorSymbolNames.Order(StringComparer.Ordinal)
             });
         }
-        if (declared.Count != 0 || projects.Count == 0 || workspace.Diagnostics.Count != 0)
+        if (builds.Count != 0 || projects.Count == 0 || workspace.Diagnostics.Count != 0)
             throw new InvalidDataException(string.Join("\n", workspace.Diagnostics));
         var report = new { status = "ok", solution = entry, configuration = properties["Configuration"],
                            sdk = Path.GetFileName(sdk), projects, inputs };

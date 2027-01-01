@@ -44,7 +44,78 @@ func TestCSharpLoadRefusal(t *testing.T) {
 	checkCLITree(t, root, before)
 }
 
+func checkClassRename(t *testing.T, bin string) {
+	t.Setenv("HOME", t.TempDir())
+	root := t.TempDir()
+	const scope = "Example.slnx"
+	const decl = "Library/Widget.cs"
+	const caller = "Consumer/Use.cs"
+	const source = `namespace Lib {
+/// <summary>See <see cref="Widget"/>.</summary>
+public class Widget {
+ static Widget() {}
+ public Widget() {}
+ public Widget(int value) : this() {}
+ ~Widget() {}
+}
+public class Taken {}
+}
+namespace A { class Twin {} }
+namespace B { class Twin {} }
+`
+	const usage = `using Lib;
+class Use {
+ Widget item = new();
+ System.Collections.Generic.List<Widget> items = new() { new Widget(1) };
+ string Name => nameof(Widget);
+}
+`
+	const other = `namespace Other { class Widget { public Widget() {} } class Use { Widget item = new Widget(); } }
+`
+	for path, data := range map[string]string{
+		scope:                      `<Solution><Project Path="Library/Library.csproj"/><Project Path="Consumer/Consumer.csproj"/></Solution>`,
+		"Library/Library.csproj":   `<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>`,
+		"Consumer/Consumer.csproj": `<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup><ItemGroup><ProjectReference Include="../Library/Library.csproj"/></ItemGroup></Project>`,
+		decl:                       source,
+		caller:                     usage + other,
+	} {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(root, path)), 0700); err != nil {
+			t.Fatal(err)
+		}
+		writeCLIFile(t, filepath.Join(root, path), []byte(data), 0600)
+	}
+	original := snapshot(t, root)
+	expected := maps.Clone(original)
+	expected[decl] = sha256.Sum256([]byte(strings.ReplaceAll(source, "Widget", "Component")))
+	expected[caller] = sha256.Sum256([]byte(strings.ReplaceAll(usage, "Widget", "Component") + other))
+	var result cliIntegrationReceipt
+	ctx := t.Context()
+	t.Run("MCP", func(t *testing.T) {
+		cmd := exec.CommandContext(ctx, bin, "serve", "--root", root, "--trust-solution", scope, "--allow-writes")
+		c := connect(t, &mcp.CommandTransport{Command: cmd})
+		call(t, c, "rename_symbol", `{"file":"Library/Widget.cs","symbol":"type Twin","new_name":"Unique"}`, "ambiguous_target")
+		call(t, c, "rename_symbol", `{"file":"Library/Widget.cs","symbol":"type Widget","new_name":"Taken"}`, "rename_conflict")
+		call(t, c, "rename_symbol", `{"file":"Library/Widget.cs","symbol":"type Widget()","new_name":"Component"}`, "symbol_not_found")
+		checkCLITree(t, root, original)
+		text := call(t, c, "rename_symbol", `{"file":"Library/Widget.cs","symbol":"type Widget","new_name":"Component"}`, "")
+		if json.Unmarshal([]byte(text), &result) != nil || result.ID == "" || result.Edits != 10 || result.Files != 2 {
+			t.Fatal(text)
+		}
+		checkCLITree(t, root, expected)
+	})
+	if result.ID == "" {
+		return
+	}
+	runCLIReceipt(t, bin, root, scope, "", "undo", "--operation-id", result.ID)
+	checkCLITree(t, root, original)
+	result = runCLIReceipt(t, bin, root, scope, "", "rename", "--file", decl, "--symbol", "type Widget", "--new-name", "Component")
+	checkCLITree(t, root, expected)
+	runCLIReceipt(t, bin, root, scope, "", "undo", "--operation-id", result.ID)
+	checkCLITree(t, root, original)
+}
+
 func checkCLICSharp(t *testing.T, bin string) {
+	t.Run("class", func(t *testing.T) { checkClassRename(t, bin) })
 	const (
 		fixture = "../../research/probes/roslyn/fixture"
 		scope   = "Fixture.slnx"
@@ -91,6 +162,33 @@ func checkCLICSharp(t *testing.T, bin string) {
 		changed[path] = sha256.Sum256([]byte(strings.Replace(string(data), replacements[0], replacements[1], 1)))
 	}
 	checkCLITree(t, root, changed)
+
+	t.Run("prepared", func(t *testing.T) {
+		tree := filepath.Join(t.TempDir(), "tree")
+		if err := workspace.CopyFixture(tree, os.DirFS(fixture)); err != nil {
+			t.Fatal(err)
+		}
+		var first, second cliIntegrationReceipt
+		ctx := t.Context()
+		t.Run("session", func(t *testing.T) {
+			cmd := exec.CommandContext(ctx, bin, "serve", "--root", tree, "--trust-solution", scope, "--allow-writes", "--restore-from", t.TempDir())
+			c := connect(t, &mcp.CommandTransport{Command: cmd})
+			text := call(t, c, "rename_symbol", `{"file":"Library/Measurements.cs","symbol":"Measurements.Measure(int, int)","new_name":"Compute"}`, "")
+			if json.Unmarshal([]byte(text), &first) != nil || first.ID == "" {
+				t.Fatal(text)
+			}
+			checkCLITree(t, tree, renamed)
+			text = call(t, c, "change_signature", `{"file":"Library/Measurements.cs","symbol":"Measurements.Compute(int, int)","changes":[{"rename":"minuend","to":"left"},{"move":"left","position":1}]}`, "")
+			if json.Unmarshal([]byte(text), &second) != nil || second.ID == "" || second.ID == first.ID {
+				t.Fatal(text)
+			}
+			checkCLITree(t, tree, changed)
+		})
+		if second.ID != "" {
+			runCLIReceipt(t, bin, tree, scope, "", "undo", "--operation-id", second.ID)
+			checkCLITree(t, tree, renamed)
+		}
+	})
 
 	t.Run("stale", func(t *testing.T) {
 		dir := t.TempDir()

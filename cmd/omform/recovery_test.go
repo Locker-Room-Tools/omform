@@ -44,9 +44,12 @@ func recoveryCall(ctx context.Context, client *mcp.ClientSession, tool, args str
 }
 
 func TestServeRecovery(t *testing.T) {
+	checkServeRecovery(t, buildWithWorker(t))
+}
+
+func checkServeRecovery(t *testing.T, bin string) {
 	const fixture = "../../research/probes/roslyn/fixture"
 	const caller = "Consumer/Usage.cs"
-	bin := buildWithWorker(t)
 	t.Setenv("HOME", t.TempDir())
 	dir := t.TempDir()
 	root := filepath.Join(dir, "checkout")

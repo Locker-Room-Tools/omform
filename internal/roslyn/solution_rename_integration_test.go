@@ -37,6 +37,8 @@ func TestRenameSolution(t *testing.T) {
 	engine := Engine{DLL: worker(t)}
 	request := application.Rename{File: target, Symbol: "Orders.Process(int)", NewName: "ProcessOrder"}
 	for _, test := range []struct{ name, reason string }{
+		{"multi class", ""}, {"mixed class", "rename_conflict"}, {"split class", "unsupported"},
+		{"multi target", ""}, {"mixed bindings", "rename_conflict"}, {"multi signature", "unsupported"},
 		{"exact edits", ""}, {"mixed BOM", ""}, {"BOM caller", ""}, {"BOM signature", ""}, {"invalid encoding", "incomplete_project"}, {"ambiguous", "ambiguous_target"}, {"identifier", "invalid_name"}, {"linked target", "ambiguous_target"},
 		{"wrong signature", "symbol_not_found"}, {"missing import", "missing_msbuild_import"},
 		{"binding conflict", "rename_conflict"}, {"import drift", "stale"}, {"new caller", "stale"}, {"glob match", "stale"},
@@ -47,6 +49,31 @@ func TestRenameSolution(t *testing.T) {
 			r := request
 			var inject, data string
 			switch test.name {
+			case "split class":
+				r.Symbol = "type Orders"
+				inputs[target] = strings.Replace(service, "static class Orders", "static partial class Orders", 1)
+				inputs["domain/Other.cs"] = "public static partial class Orders {}"
+			case "multi target", "mixed bindings", "multi signature", "multi class", "mixed class":
+				inputs[settings] = strings.Replace(inputs[settings], "<TargetFramework>net10.0</TargetFramework>", "<TargetFrameworks>netstandard2.1;net10.0</TargetFrameworks>", 1)
+				if test.name == "multi class" || test.name == "mixed class" {
+					r.Symbol, r.NewName = "type Orders", "Purchases"
+					if test.name == "mixed class" {
+						inputs[target] = "#if NETSTANDARD2_1\n" + service + "\n#else\n" + service + "\n#endif\n"
+					}
+				}
+				if test.name == "mixed bindings" {
+					inputs[caller] = `#if NETSTANDARD2_1
+using Selected = Orders;
+#else
+using Selected = Other;
+#endif
+class Other { public static int Process(int x) => x; public static int ProcessOrder(int x) => x; }
+class Post { int Run() => Selected.Process(42); }`
+				}
+				if test.name == "multi signature" {
+					r.NewName = ""
+					r.Changes = []application.SignatureEdit{{Add: "limit", Type: "int", Argument: "60"}}
+				}
 			case "mixed BOM":
 				inputs[target] = "\uFEFF" + service
 				inputs["app/Extra.cs"] = "\uFEFF" + inputs["app/Extra.cs"]
@@ -120,12 +147,20 @@ PATH=${PATH#*:} exec dotnet "$@"
 					target: strings.Replace(inputs[target], "Process(int id)", "ProcessOrder(int id)", 1),
 					caller: strings.Replace(inputs[caller], "=> Orders.Process(42)", "=> Orders.ProcessOrder(42)", 1),
 				}
+				if test.name == "multi class" {
+					want[target] = strings.Replace(service, "class Orders", "class Purchases", 1)
+					want[caller] = strings.Replace(post, " Orders.Process(", " Purchases.Process(", 2)
+				}
 				if test.name == "BOM signature" {
 					want[target] = strings.Replace(inputs[target], "Process(int id)", "Process(int id, int limit)", 1)
 					want[caller] = strings.Replace(inputs[caller], "=> Orders.Process(42)", "=> Orders.Process(42, limit: 60)", 1)
 				}
 				for _, c := range got {
-					if c.Edits != 1 || string(c.Data) != want[c.Path] {
+					expectedEdits := 1
+					if test.name == "multi class" && c.Path == caller {
+						expectedEdits = 2
+					}
+					if c.Edits != expectedEdits || string(c.Data) != want[c.Path] {
 						t.Fatalf("unexpected edit to %s: %s", c.Path, c.Data)
 					}
 					delete(want, c.Path)

@@ -40,7 +40,7 @@ func OpenWorktreeSession(root, solution string) (*Session, error) {
 		return nil, errors.New("expected a clean absolute workspace root")
 	}
 	if language.ForEntry(solution) == language.Unknown {
-		return nil, errors.New("expected a relative .sln or .slnx path or root tsconfig.json")
+		return nil, errors.New("expected a relative .sln or .slnx path or root tsconfig.json or go.mod")
 	}
 	fd, err := unix.Open(root, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
 	if err != nil {

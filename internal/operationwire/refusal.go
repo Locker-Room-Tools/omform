@@ -7,12 +7,24 @@ func Refusal(code string) Receipt {
 	reason := code
 	var message string
 	switch code {
+	case "excluded_go_reference":
+		reason = "incomplete_project"
+		message = "A Go file outside the checked builds may reference this symbol. Check build tags and platform-specific callers before editing."
+	case "missing_go_tools":
+		reason = "engine_failed"
+		message = "Put go and gopls on PATH for the Omform process."
+	case "unsupported_go_layout":
+		reason = "unsupported"
+		message = "Select a single root Go module without go.work, nested modules, vendor directories or local replacements."
 	case "prepared_snapshot_changed":
 		reason = "stale"
-		message = "The worktree changed since preparation. Check the current signature and restart with --restore-from before another edit. Undo needs no feed."
+		message = "The prepared C# session cannot continue safely. Check the worktree and restart with the original --restore-from or --build-from option. Undo needs no feed."
 	case "missing_restore_assets":
 		reason = "incomplete_project"
 		message = "NuGet assets are missing in the private copy. For a trusted solution, restart with --restore-from and an absolute local package directory."
+	case "build_failed":
+		reason = "incomplete_project"
+		message = "Private Debug build failed. Verify dotnet build on a trusted clean copy."
 	case "restore_failed":
 		reason = "incomplete_project"
 		message = "Private restore failed. Verify the selected solution and all required versions in the local NuGet feed."
@@ -27,7 +39,7 @@ func Refusal(code string) Receipt {
 		message = "MSBuild could not resolve an import (MSB4019). Check the imported props or targets in the selected build environment."
 	case "multiple_project_contexts":
 		reason = "incomplete_project"
-		message = "A project loaded more than once. Check target frameworks. Only one evaluated target per project is supported."
+		message = "Could not match every target framework to a unique project output. Check target frameworks and output paths."
 	case "unsupported_mjs", "unsupported_cjs", "unsupported_mts", "unsupported_cts", "unsupported_tsx", "unsupported_jsx", "unsupported_ts", "unsupported_js", "unsupported_json":
 		reason = "unsupported"
 		ext := strings.TrimPrefix(code, "unsupported_")
@@ -51,7 +63,7 @@ func Refusal(code string) Receipt {
 	case "incomplete_project":
 		message = "Verify the selected entry, its references and dependencies in a clean build of a trusted copy."
 	case "symbol_not_found":
-		message = "Check the declaration file and current Owner.method(types) spelling, including generics and modifiers. Check any referenced parameter names."
+		message = "Check the declaration file and current Owner.method(types) spelling, including generics and modifiers. Use type Name for a top-level C# class or Go defined type and Func(types) for a Go function. Check any referenced parameter names."
 	case "ambiguous_target":
 		message = "The selector is not unique. Check the declaration file, overload types and project membership. Retry only with a unique target."
 	case "invalid_name":

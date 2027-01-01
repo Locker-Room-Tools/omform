@@ -1,10 +1,12 @@
 # Install a local Omform candidate
 
-This is a private test build for Apple silicon macOS. Keep the executable
+This local preview runs on Apple silicon macOS. Keep the executable
 and both worker directories together. Use local APFS for the checkout
 and home on the same volume. Put Git on PATH for Git worktrees. Provide
 the .NET 10 SDK for C# or Node.js 24+ for TypeScript on the shell or MCP client's
-PATH. The archive includes the TypeScript compiler.
+PATH. The archive includes the TypeScript compiler. Go Rename requires
+external Go and gopls executables on that same PATH. The tested versions
+are Go 1.26.2 and gopls 0.24.0.
 
 From the directory containing the archive and checksum, substitute the
 actual build name below. Use a fresh directory for each install.
@@ -16,23 +18,72 @@ shasum -a 256 -c "$name.tar.gz.sha256" &&
   tar -xzf "$name.tar.gz" -C "$HOME/$name" --strip-components 1
 ```
 
-Check the digest only against a trusted checksum. The package is unsigned.
+Check the digest against a trusted checksum. This local build has no
+Developer ID signature or notarization. Keep it local. See
+`notices/INDEX.txt` for component licenses and third-party notices.
 Compare the first 12 characters of the installed REVISION with the suffix
 of the MCP initialize response's serverInfo.version.
 
-For an upgrade, stop the old `sifilis` MCP process before starting Omform.
+For an upgrade, stop the previous Omform or legacy `sifilis` process.
 Keep the same user and `HOME`. Omform continues to use the private
 `~/.sifilis` state directory. Install the new version into its own directory
-and update the MCP command path below.
+and update the MCP command path below. Retain the previous installation.
+
+To roll back between the tested local builds, stop the new host and
+switch the command path back to the previous installation. Keep the
+worktree, solution and home unchanged. Switching versions leaves source
+edits in place. Use the last operation ID for Undo. Resolve any pending
+recovery with the originating build before switching versions.
 
 ## Prepare a project
 
 For trusted C# projects requiring NuGet packages, append
 `--restore-from /absolute/local/feed` to `rename`, `change-signature` or
 `serve`. The local directory must contain all required versions. This
-authorizes one private restore. Trust the package and project build code.
-Restart the prepared MCP server after a successful edit before asking for
-another. Undo and recovery need no feed.
+authorizes one private restore. For generators that require compiled
+tools, use `--build-from /absolute/local/feed` instead. It authorizes
+restore and a Debug build with `--no-restore` in the same private copy.
+Both options can execute project and package code with your permissions.
+Only use them with trusted inputs. The copy excludes Git metadata, so
+version tools may use a default version.
+
+Method and class Rename check each declared target framework. Shared files must
+belong to one project and agree on every edit across contexts. Distinct
+target output paths are required. Change Signature, including parameter
+rename, requires a single target per project.
+
+With `serve --restore-from`, issue the next edit using the new signature.
+For example, after renaming `Service.Process()` to `Run`, use
+`Service.Run()` in the next request. Each edit has its own ID. Undo of
+the second edit preserves the first. No additional restore runs.
+
+Continuation requires a trusted SDK project with declarative restore
+inputs. Omform checks the committed source hashes and private assets
+before reevaluating the solution. Custom MSBuild targets, unverified
+imports or property functions can require a restart. Use a fresh process
+for projects whose package or SDK restore logic depends on source text.
+Always restart after a successful edit with `--build-from`.
+
+On `prepared_snapshot_changed`, inspect the current sources and restart
+with the same preparation option. Do not retry the earlier successful
+edit. Undo and recovery need no feed. Restart before editing again after
+Undo, recovery or a failed write.
+
+For [Go parameter addition](go-rename.md#append-a-required-parameter), only Go is needed.
+For Go Rename, verify `go version` and `gopls version` in the launching environment.
+Select a single trusted root module with cached dependencies. Omform uses
+the local toolchain and offline module resolution. When a Go build
+constraint mentions `integration`, both the default and integration builds
+must load and agree on the target. No extra flag is needed. Other tags
+and platforms are outside this check. It rejects nested modules, go.work, vendor
+directories and local replacements. Check other platforms and downstream
+modules separately. For a defined type use `--symbol 'type Store'`. For a package function use `--symbol 'Find(int)'`. For methods use the exact receiver type including
+the pointer where present. Keep the same export visibility.
+
+```sh
+"$HOME/$name/omform" rename --root "$root" --trust-solution go.mod \
+  --allow-writes --file store.go --symbol '*Store.Get(string)' --new-name Lookup
+```
 
 For TypeScript, prepare the required declarations as regular files. Use
 a disposable copy without links, including npm bin links. If a local
@@ -66,6 +117,19 @@ For C# use the workspace-relative trusted solution instead of
 Signature using the updated selector. The C# worker needs local IPC
 for MSBuild. In shells denying socket creation, solution loading may
 fail after a minute. Omform does not retry through MCP.
+
+For a C# extension method, keep `this` on the receiver type in `--symbol`.
+For example, given `AsString(this Newline newline)` in `NewLineExtensions`,
+put the current parameter name only in `--changes`. This example renames
+that parameter to `newLine`. Set `root` and `feed` to absolute paths and
+adapt the solution and file to your checkout.
+
+```sh
+"$HOME/$name/omform" change-signature --root "$root" --trust-solution Case.slnx \
+  --allow-writes --restore-from "$feed" --file src/Markdig/Helpers/Newline.cs \
+  --symbol 'NewLineExtensions.AsString(this Newline)' \
+  --changes '[{"rename":"newline","to":"newLine"}]'
+```
 
 Each command takes the worktree lock separately. A failure exits
 nonzero with a diagnostic on stderr. The `&&` chain stops and earlier
@@ -101,7 +165,16 @@ permissions. The following configuration grants write access. Omit
 }
 ```
 
-For TypeScript select the root `tsconfig.json` of the selected workspace.
+For a top-level C# class use the declaration file and `type Name` without
+namespaces or generic parameters. One declaration must match. Omform
+updates explicit constructors and bound uses. The file keeps its name.
+
+```sh
+"$HOME/$name/omform" rename --root "$root" --trust-solution Orders.slnx \
+  --allow-writes --file Library/Widget.cs --symbol 'type Widget' --new-name Component
+```
+
+For Go select the root `go.mod`. For TypeScript select the root `tsconfig.json` of the selected workspace.
 Use one server per worktree. Ask the agent to use `rename_symbol` with
 the current signature, for example `Orders.Process(int)`, and keep the
 returned operation ID. Use `undo` with that ID for the latest operation.
