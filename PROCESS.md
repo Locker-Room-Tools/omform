@@ -84,7 +84,7 @@ CI builds the package for testing only.
 ## GitFlow and Conventional Commits
 
 Start a short topic branch from `dev` and target `dev` for review.
-Use a task ID when available, for example `feat/host-01-stdio`.
+Use a descriptive branch name, for example `docs/first-rename`.
 Keep each release focused on one small outcome. A milestone can stay open
 across several releases.
 
@@ -180,7 +180,7 @@ Use the [roadmap](ROADMAP.md) for milestone outcomes. Keep the goal,
 acceptance criteria and latest checkpoint together in a record everyone
 working on the task can read. An issue, pull request or shared task plan
 works without project board access. Use the [template](#one-working-record)
-above and link the existing record when opening a pull request.
+above. Link a public ticket from the pull request when one exists.
 
 At handoff, include the branch and commit, commands run and their results,
 the first unmet criterion and any blocker. For Discovery, include the
@@ -188,9 +188,27 @@ budget already spent. Give the next person a reproducible example using
 shareable inputs. Keep private paths, data and internal links out of
 public records.
 
-Maintainers track internal work on the private board. Look up an existing
-card by ID or scope before creating another. Use the same statuses across
-records.
+Develop directly in the [public repository](https://github.com/Locker-Room-Tools/omform).
+Use GitHub Issues for public tickets such as reproducible bugs, support
+requests and external suggestions. Include the affected version, a minimal
+example and the expected and actual results when relevant. Remove secrets
+and private project details from examples.
+
+Maintainers plan features and research in draft items on one private
+GitHub Project. Search by task ID and scope before creating a card.
+Keep the hypothesis, method, observations, budget spent and decision
+with the checkpoint. On Adopt, link the research to a private Delivery
+card. A public issue is optional. Convert a draft only if the entire
+record is intended for publication.
+
+A PR should explain the change, limitations and verification on its own.
+Link the public PR from the private card. Keep internal links, private
+inputs and research notes off the PR. A public ticket can be added to
+the same board without copying internal notes into the ticket.
+
+Use the project's product milestone for the user outcome. Assign a GitHub
+repository milestone only when a release version is scheduled. Several
+releases can advance one product milestone. Use these statuses on the board.
 
 | Status | Meaning |
 | --- | --- |
