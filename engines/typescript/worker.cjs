@@ -114,22 +114,22 @@ function tokens(text) {
     return JSON.stringify(parts);
 }
 
-function select(source, selector) {
-    const generic = node => node.typeParameters ? "<" + node.typeParameters.map(p => p.name.text).join(",") + ">" : "";
+function select(source, selector, syntax = ts, tokenize = tokens) {
+    const generic = node => node.typeParameters ? "<" + Array.from(node.typeParameters, p => p.name.text).join(",") + ">" : "";
     const matches = [];
     for (const owner of source.statements) {
-        if (!ts.isClassDeclaration(owner) || !owner.name) continue;
+        if (!syntax.isClassDeclaration(owner) || !owner.name) continue;
         for (const method of owner.members) {
-            if (!ts.isMethodDeclaration(method) || !ts.isIdentifier(method.name)) continue;
-            const params = method.parameters.map(p => (p.dotDotDotToken ? "..." : "") + (p.type?.getText() ?? ""));
+            if (!syntax.isMethodDeclaration(method) || !syntax.isIdentifier(method.name)) continue;
+            const params = Array.from(method.parameters, p => (p.dotDotDotToken ? "..." : "") + (p.type?.getText() ?? ""));
             const name = owner.name.text + generic(owner) + "." + method.name.text + generic(method);
-            if (tokens(name + "(" + params.join(",") + ")") === tokens(selector)) matches.push(method);
+            if (tokenize(name + "(" + params.join(",") + ")") === tokenize(selector)) matches.push(method);
         }
     }
     if (!matches.length) fail("symbol_not_found");
     if (matches.length > 1) fail("ambiguous_target");
     const method = matches[0];
-    if (!method.body || method.parameters.some(p => !p.type) || method.parent.heritageClauses) fail("unsupported");
+    if (!method.body || Array.from(method.parameters).some(p => !p.type) || method.parent.heritageClauses?.length) fail("unsupported");
     return method.name;
 }
 
@@ -147,14 +147,40 @@ function rejectDynamicCalls(program, sources, name) {
     for (const file of sources) visit(program.getSourceFile(file));
 }
 
+// Build the postimage backwards, then translate each binding to its new UTF-16 position.
+function prepareEdits(files, hits, target, at, old, newName, relative) {
+    const edits = [];
+    const expected = new Set();
+    const shifts = new Map();
+    for (const {f, at} of hits.sort((a, b) => b.at - a.at)) {
+        const text = files.get(f);
+        requireScope(text.slice(at, at + old.length) === old, "rename_conflict");
+        edits.push({file: relative(f), offset: Buffer.byteLength(text.slice(0, at))});
+        files.set(f, text.slice(0, at) + newName + text.slice(at + old.length));
+    }
+    let position;
+    for (const {f, at: start} of hits.reverse()) {
+        const shift = shifts.get(f) ?? 0;
+        if (f === target && start === at) position = start + shift;
+        expected.add(f + ":" + (start + shift));
+        shifts.set(f, shift + newName.length - old.length);
+    }
+    requireScope(position !== undefined, "rename_conflict");
+    return {edits, position, expected};
+}
+
 // Only select bundled compilers. Never require code from the snapshot.
 function tsVersion(manifest) {
     try { return JSON.parse(manifest).version; } catch { fail("typescript_version"); }
 }
 
-function rename({ files: input, entry, file, symbol, newName }) {
+async function rename({ files: input, entry, file, symbol, newName }) {
     const manifest = input["node_modules/typescript/package.json"];
     const version = manifest === undefined ? "6.0.3" : tsVersion(manifest);
+    if (version === "7.1.2") {
+        const {nativeRename} = await import("./native.mjs");
+        return nativeRename(input, entry, file, symbol, newName, select, requireScope, prepareEdits);
+    }
     ts = version === "3.9.7" ? require("typescript-3") : require("typescript");
     requireScope(version === ts.version, "typescript_version");
     const files = new Map(Object.entries(input).map(([name, text]) => [absolute(name), text]));
@@ -170,36 +196,20 @@ function rename({ files: input, entry, file, symbol, newName }) {
     rejectDynamicCalls(ls.getProgram(), sources, name.text);
     const locations = ls.findRenameLocations(target, name.getStart(), false, false, true);
     if (!locations?.length) fail("unsupported");
-    const edits = [];
-    const expected = new Set();
-    for (const loc of locations.sort((a,b) => b.textSpan.start - a.textSpan.start)) {
-        const {fileName, textSpan: {start, length}} = loc;
-        const text = files.get(fileName);
-        if (!sources.has(fileName) || loc.prefixText || loc.suffixText ||
-            text.slice(start, start + length) !== name.text) fail("unsupported");
-        edits.push({file:relative(fileName), offset:Buffer.byteLength(text.slice(0,start))});
-        files.set(fileName, text.slice(0,start) + newName + text.slice(start+length));
-    }
-    // Rebind after all replacements and require exactly the same reference set.
+    const hits = locations.map(({fileName, textSpan, prefixText, suffixText}) => {
+        requireScope(sources.has(fileName) && !prefixText && !suffixText && textSpan.length === name.text.length, "unsupported");
+        return {f: fileName, at: textSpan.start};
+    });
+    const {edits, position, expected} = prepareEdits(files, hits, target, name.getStart(), name.text, newName, relative);
     let next;
     try { next = project(files, absolute(entry)).ls; } catch { fail("rename_conflict"); }
-    let position;
-    const shifts = new Map();
-    for (const {fileName, textSpan: {start}} of locations.reverse()) {
-        const shift = shifts.get(fileName) ?? 0;
-        if (fileName === target && start === name.getStart()) position = start + shift;
-        expected.add(fileName + ":" + (start + shift));
-        shifts.set(fileName, shift + newName.length - name.text.length);
-    }
-    if (position === undefined) fail("rename_conflict");
     const rebound = next.findRenameLocations(target, position, false, false, true);
     if (!rebound || rebound.some(l => !expected.delete(l.fileName + ":" + l.textSpan.start)) || expected.size)
         fail("rename_conflict");
     return {configs, sources: [...sources].map(relative), old:name.text, offset:Buffer.byteLength(source.text.slice(0,name.getStart())), edits};
 }
 
-try {
-    process.stdout.write(JSON.stringify(rename(JSON.parse(readFileSync(0,"utf8")))));
-} catch (error) {
-    process.stdout.write(JSON.stringify({reason: error instanceof Refusal ? error.message : "engine_failed"}));
-}
+rename(JSON.parse(readFileSync(0, "utf8"))).then(
+    result => process.stdout.write(JSON.stringify(result)),
+    error => process.stdout.write(JSON.stringify({reason: error instanceof Refusal ? error.message : "engine_failed"})),
+);

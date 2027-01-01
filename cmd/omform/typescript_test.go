@@ -28,6 +28,7 @@ func TestTypeScriptWorktree(t *testing.T) {
 }
 
 func checkTypeScriptWorktree(t *testing.T, bin string) {
+	t.Run("native", func(t *testing.T) { checkNativeTypeScript(t, bin) })
 	t.Setenv("HOME", t.TempDir())
 	root := t.TempDir()
 	const decl = "lib/formatter.ts"
@@ -138,4 +139,64 @@ if (alias("$", 8) !== "$8" || other !== "format") throw Error();
 			}
 		})
 	}
+}
+
+func checkNativeTypeScript(t *testing.T, bin string) {
+	t.Setenv("HOME", t.TempDir())
+	root := t.TempDir()
+	const config = "tsconfig.json"
+	const decl = "box.ts"
+	const app = "consumer.ts"
+	const library = "export class Box<T> { read(x: T) {return x} }"
+	const caller = `import {Box as Alias} from "./box"; const s="🎸"; new Alias<string>().read(s);`
+	for file, text := range map[string]string{
+		config:                                 `{"extends":"./base","files":["box.ts","consumer.ts"]}`,
+		"base.json":                            `{"compilerOptions":{"strict":true}}`,
+		"node_modules/typescript/package.json": `{"version":"7.1.2"}`,
+		"node_modules/typescript/lib/version.cjs": "throw Error()",
+		decl: library, app: caller,
+	} {
+		path := filepath.Join(root, file)
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		writeCLIFile(t, path, []byte(text), 0600)
+	}
+	before := snapshot(t, root)
+	after := maps.Clone(before)
+	for file, text := range map[string]string{decl: library, app: caller} {
+		after[file] = sha256.Sum256([]byte(strings.Replace(text, "read(", "retrieve(", 1)))
+	}
+	args := []string{"rename", "--file", decl, "--symbol", "Box<T>.read(T)", "--new-name", "retrieve"}
+	result := runCLIReceipt(t, bin, root, config, "", args...)
+	checkCLITree(t, root, after)
+	const request = `{"file":"box.ts","symbol":"Box<T>.read(T)","new_name":"retrieve"}`
+	ctx := t.Context()
+	t.Run("restart", func(t *testing.T) {
+		cmd := exec.CommandContext(ctx, bin, "serve", "--root", root, "--trust-solution", config, "--allow-writes")
+		c := connect(t, &mcp.CommandTransport{Command: cmd})
+		call(t, c, "undo", `{"operation_id":"`+result.ID+`"}`, "")
+		checkCLITree(t, root, before)
+		got := call(t, c, "rename_symbol", request, "")
+		if json.Unmarshal([]byte(got), &result) != nil || result.Edits != 2 || result.Files != 2 {
+			t.Fatal(got)
+		}
+		checkCLITree(t, root, after)
+	})
+	runCLIReceipt(t, bin, root, config, "", "undo", "--operation-id", result.ID)
+	checkCLITree(t, root, before)
+	t.Run("stale config", func(t *testing.T) {
+		cmd := exec.CommandContext(ctx, bin, "serve", "--root", root, "--trust-solution", config, "--allow-writes")
+		c := connect(t, &mcp.CommandTransport{Command: cmd})
+		writeCLIFile(t, filepath.Join(root, "base.json"), []byte("{}"), 0600)
+		want := snapshot(t, root)
+		call(t, c, "rename_symbol", request, "stale")
+		checkCLITree(t, root, want)
+	})
+	writeCLIFile(t, filepath.Join(root, "node_modules/typescript/package.json"), []byte(`{"version":"7.1.1"}`), 0600)
+	before = snapshot(t, root)
+	if got := runCLIReceipt(t, bin, root, config, "incomplete_project", args...); got.Blocker != "typescript_version" {
+		t.Fatal(got)
+	}
+	checkCLITree(t, root, before)
 }
