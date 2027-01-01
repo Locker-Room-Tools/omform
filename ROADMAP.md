@@ -37,10 +37,10 @@ Milestones describe outcomes independently of release numbers.
 | M25 · Move Symbol | Compare a cross-namespace move against normal agent tools. | Closed · deferred |
 | M26 · C# session continuity | Decide whether two dependent edits can share a prepared MCP connection safely. | Closed · discovery only |
 | M26.1 · Prepared C# edits | Apply dependent edits in one verified restore-only MCP session and undo the latest edit. | Done · local candidate |
+| M27 · Agent workflow | Compare a fresh agent using the installed guide with ordinary tools on a real change. | Closed · paired comparison |
 
 ## Following milestones
 
 | Milestone | Outcome |
 | --- | --- |
-| M27 · Agent workflow | Compare a fresh agent using the installed guide with ordinary tools on a real change. |
 | M28 · Public preview readiness | Verify clean installation, language limits and recovery from the public export. |
