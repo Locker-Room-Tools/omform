@@ -28,6 +28,9 @@ func TestTypeScriptWorktree(t *testing.T) {
 }
 
 func checkTypeScriptWorktree(t *testing.T, bin string) {
+	for _, version := range []string{"6.0.3", "7.1.2"} {
+		t.Run("function-"+version, func(t *testing.T) { checkTypeScriptFunction(t, bin, version) })
+	}
 	t.Run("native", func(t *testing.T) { checkNativeTypeScript(t, bin) })
 	t.Setenv("HOME", t.TempDir())
 	root := t.TempDir()
@@ -199,4 +202,72 @@ func checkNativeTypeScript(t *testing.T, bin string) {
 		t.Fatal(got)
 	}
 	checkCLITree(t, root, before)
+}
+
+func checkTypeScriptFunction(t *testing.T, bin, version string) {
+	t.Setenv("HOME", t.TempDir())
+	root := t.TempDir()
+	const config = "tsconfig.json"
+	const decl = "lib.ts"
+	const library = "export function read<T>(x:T){return x}"
+	const caller = `import {read} from "./index"; import {read as local} from "./lib"; read("🎸"); local(2);`
+	const barrel = `export {read, read as stable} from "./lib";`
+	const manifest = "node_modules/typescript/package.json"
+	write := func(file, text string) {
+		path := filepath.Join(root, file)
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		writeCLIFile(t, path, []byte(text), 0600)
+	}
+	write(config, `{"compilerOptions":{"strict":true}}`)
+	write(manifest, `{"version":"`+version+`"}`)
+	write(decl, library)
+	write("index.ts", barrel)
+	write("app.ts", caller)
+	write("other.ts", `import {stable} from "./index"; function read(){return "read"} stable(read());`)
+	before := snapshot(t, root)
+	after := maps.Clone(before)
+	for file, text := range map[string]string{decl: library, "app.ts": caller, "index.ts": barrel} {
+		after[file] = sha256.Sum256([]byte(strings.ReplaceAll(text, "read", "retrieve")))
+	}
+	args := []string{"rename", "--file", decl, "--symbol", "read<T>(T)", "--new-name", "retrieve"}
+	result := runCLIReceipt(t, bin, root, config, "", args...)
+	checkCLITree(t, root, after)
+	ctx := t.Context()
+	t.Run("restart", func(t *testing.T) {
+		c := connect(t, &mcp.CommandTransport{Command: exec.CommandContext(ctx, bin, "serve", "--root", root, "--trust-solution", config, "--allow-writes")})
+		call(t, c, "undo", `{"operation_id":"`+result.ID+`"}`, "")
+		checkCLITree(t, root, before)
+		got := call(t, c, "rename_symbol", `{"file":"lib.ts","symbol":"read<T>(T)","new_name":"retrieve"}`, "")
+		if json.Unmarshal([]byte(got), &result) != nil || result.Edits != 6 || result.Files != 3 {
+			t.Fatal(got)
+		}
+		checkCLITree(t, root, after)
+	})
+	runCLIReceipt(t, bin, root, config, "", "undo", "--operation-id", result.ID)
+	checkCLITree(t, root, before)
+	for _, tc := range []struct{ name, file, text, reason string }{
+		{"capture", "app.ts", caller + ` function f(retrieve: (n:number)=>number){return read(2)}`, "rename_conflict"},
+		{"alias collision", "app.ts", caller + ` import {read as retrieve} from "./lib"; retrieve(2);`, "rename_conflict"},
+		{"shorthand", "app.ts", caller + " export const o={read};", "unsupported"},
+		{"destructuring", "app.ts", `import * as ns from "./lib"; const {read}=ns; read(1);`, "unsupported"},
+		{"overload", decl, "export function read<T>(x:T):T; " + library, "ambiguous_target"},
+		{"collision", decl, library + "; export const retrieve=0;", "rename_conflict"},
+		{"default", decl, strings.Replace(library, "export", "export default", 1) + "; export {read};", "unsupported"},
+		{"old compiler", manifest, `{"version":"3.9.7"}`, "unsupported"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(root, tc.file)
+			original, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer write(tc.file, string(original))
+			write(tc.file, tc.text)
+			want := snapshot(t, root)
+			runCLIReceipt(t, bin, root, config, tc.reason, args...)
+			checkCLITree(t, root, want)
+		})
+	}
 }

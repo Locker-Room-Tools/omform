@@ -63,7 +63,7 @@ func Refusal(code string) Receipt {
 	case "incomplete_project":
 		message = "Verify the selected entry, its references and dependencies in a clean build of a trusted copy."
 	case "symbol_not_found":
-		message = "Check the declaration file and current Owner.method(types) spelling, including generics and modifiers. Use type Name for a top-level C# class or Go defined type and Func(types) for a Go function. Check any referenced parameter names."
+		message = "Check the declaration file and current Owner.method(types) spelling, including generics and modifiers. Use type Name for a top-level C# class or Go defined type and Func(types) for a Go function or named TypeScript export such as find<T>(T). Check any referenced parameter names."
 	case "ambiguous_target":
 		message = "The selector is not unique. Check the declaration file, overload types and project membership. Retry only with a unique target."
 	case "invalid_name":
