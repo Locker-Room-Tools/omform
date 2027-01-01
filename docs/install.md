@@ -97,6 +97,21 @@ references. Keep relative config inheritance inside the workspace and
 include every caller. The worker checks the native language server's edits
 against compiler references and verifies bindings again after Rename.
 
+### TypeScript interfaces and type aliases
+
+In one TypeScript 6.0.3 or 7.1.2 project, select a named top-level
+`export interface` or `export type` declaration in a `.ts` file.
+For `export interface Page<T> { items: T[] }`, pass
+`--symbol 'type Page' --new-name ResultPage` to CLI Rename or use
+`type Page` as the MCP symbol. Omit generic parameters.
+
+Use direct type references and type-only imports and re-exports.
+For example, `import type {Page as Local}` becomes
+`import type {ResultPage as Local}`. Local uses of `Local` keep their
+spelling. Merged declarations, namespace-qualified references and
+rewrites that would change explicit aliases are refused. Check consumers
+outside the selected project separately.
+
 ### TypeScript functions
 
 In one project on TypeScript 6.0.3 or 7.1.2, select a named top-level

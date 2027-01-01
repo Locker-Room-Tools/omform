@@ -34,7 +34,7 @@ function rejectDynamic(project, sources, name, check) {
 
 // The API sees only the snapshot and the bundled standard library. The LSP
 // gets a disposable copy. Its edits must exactly match the API's references.
-export async function nativeRename(input, entry, file, symbol, newName, {select, check, prepareEdits, functionRefs}) {
+export async function nativeRename(input, entry, file, symbol, newName, {select, check, prepareEdits, exportRefs, isTypeDeclaration}) {
     const root = realpathSync(process.env.OMFORM_TS_STAGE);
     const path = name => {
         const p = resolve(root, name);
@@ -90,18 +90,19 @@ export async function nativeRename(input, entry, file, symbol, newName, {select,
                     position !== undefined ? "rename_conflict" : "typescript_diagnostics");
                 const source = program.getSourceFile(target);
                 const name = position === undefined ? select(source, symbol, syntax, tokens, SyntaxKind, NodeFlags) : getTokenAtPosition(source, position);
-                const renameExports = syntax.isFunctionDeclaration(name.parent);
-                const fn = renameExports || syntax.isVariableDeclaration(name.parent);
+                const renameExports = syntax.isFunctionDeclaration(name.parent) || isTypeDeclaration(name.parent, syntax);
+                const topLevel = renameExports || syntax.isVariableDeclaration(name.parent);
                 if (position !== undefined) {
                     check(syntax.isIdentifier(name) && name.text === newName && name.getStart() === position &&
-                        (syntax.isMethodDeclaration(name.parent) || fn), "rename_conflict");
+                        (syntax.isMethodDeclaration(name.parent) || topLevel), "rename_conflict");
                 }
-                check(project.checker.getSymbolAtLocation(name)?.declarations.length === 1, "ambiguous_target");
+                check(project.checker.getSymbolAtLocation(name)?.declarations.length === 1,
+                    position === undefined ? "ambiguous_target" : "rename_conflict");
 
                 const groups = project.languageService.getReferencedSymbolsForNode(name, name.getStart());
-                if (fn) {
+                if (topLevel) {
                     check(file.endsWith(".ts"), "unsupported");
-                    const refs = functionRefs(groups.map(g => g.references.map(r => r.resolve())), name, sources, syntax);
+                    const refs = exportRefs(groups.map(g => g.references.map(r => r.resolve())), name, sources, syntax);
                     return {old: name.text, at: name.getStart(), sources, renameExports, ...refs};
                 }
                 rejectDynamic(project, sources, name.text, check);
