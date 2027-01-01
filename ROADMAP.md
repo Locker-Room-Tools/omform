@@ -44,12 +44,14 @@ Milestones describe outcomes independently of release numbers.
 | M30 · Native TypeScript feasibility | Verify method Rename with the native compiler on a real project. | Done |
 | M30.1 · Native TypeScript Rename | Rename a method and undo it through CLI and MCP in one TypeScript 7.1.2 project. | Done |
 | M31 · TypeScript function feasibility | Verify compiler edits across named imports, re-exports and aliases. | Done |
-| M31.1 · TypeScript function Rename | Rename an exported function and undo it through CLI and MCP in one supported project. | Verified locally |
+| M31.1 · TypeScript function Rename | Rename an exported function and undo it through CLI and MCP in one supported project. | Done |
 | M32 · TypeScript const feasibility | Verify binding selection, alias preservation and recursive calls. | Done |
-| M32.1 · TypeScript const Rename | Rename an exported arrow or named function expression through CLI and MCP. | Verified locally |
+| M32.1 · TypeScript const Rename | Rename an exported arrow or named function expression through CLI and MCP. | Done |
+| M33 · TypeScript type feasibility | Verify generic references and type-only consumers on both compilers. | Done |
+| M33.1 · TypeScript interface and alias Rename | Rename an exported interface or type alias through CLI and MCP with restart Undo. | Verified locally |
 
 ## Following milestones
 
 | Milestone | Outcome |
 | --- | --- |
-| Pending review | Revisit TypeScript type Rename and the Go library. |
+| Pending review | Revisit TypeScript class Rename and the Go library. |
