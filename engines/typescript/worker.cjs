@@ -114,17 +114,25 @@ function tokens(text) {
     return JSON.stringify(parts);
 }
 
-function select(source, selector, syntax = ts, tokenize = tokens, kinds = ts.SyntaxKind) {
+function select(source, selector, syntax = ts, tokenize = tokens, kinds = ts.SyntaxKind, flags = ts.NodeFlags) {
     const generic = node => node.typeParameters ? "<" + Array.from(node.typeParameters, p => p.name.text).join(",") + ">" : "";
     const matches = [];
     const wanted = tokenize(selector);
-    function consider(node, prefix) {
+    function consider(node, prefix, signature = node) {
         if (!node.name || !syntax.isIdentifier(node.name)) return;
-        const params = Array.from(node.parameters, p => (p.dotDotDotToken ? "..." : "") + (p.type?.getText() ?? ""));
-        const name = prefix + node.name.text + generic(node);
+        const params = Array.from(signature.parameters, p => (p.dotDotDotToken ? "..." : "") + (p.type?.getText() ?? ""));
+        const name = prefix + node.name.text + generic(signature);
         if (tokenize(name + "(" + params.join(",") + ")") === wanted) matches.push(node);
     }
     for (const owner of source.statements) {
+        if (syntax.isVariableStatement(owner)) {
+            for (const binding of owner.declarationList.declarations) {
+                const init = binding.initializer;
+                if (init && (syntax.isArrowFunction(init) || syntax.isFunctionExpression(init))) {
+                    consider(binding, "", init);
+                }
+            }
+        }
         if (syntax.isFunctionDeclaration(owner)) consider(owner, "");
         if (!syntax.isClassDeclaration(owner) || !owner.name) continue;
         for (const method of owner.members) {
@@ -133,15 +141,23 @@ function select(source, selector, syntax = ts, tokenize = tokens, kinds = ts.Syn
     }
     if (!matches.length) fail("symbol_not_found");
     if (matches.length > 1) fail("ambiguous_target");
-    const method = matches[0];
-    if (syntax.isFunctionDeclaration(method)) {
-        const modifiers = Array.from(method.modifiers ?? [], m => m.kind);
-        requireScope(modifiers.includes(kinds.ExportKeyword) && !modifiers.includes(kinds.DefaultKeyword), "unsupported");
-        if (Array.from(source.statements).some(n => n !== method && syntax.isFunctionDeclaration(n) &&
-            n.name?.text === method.name.text)) fail("ambiguous_target");
+    const declaration = matches[0];
+    const variable = syntax.isVariableDeclaration(declaration);
+    const signature = variable ? declaration.initializer : declaration;
+    if (variable) {
+        const list = declaration.parent;
+        requireScope((list.flags & flags.Const) && list.declarations.length === 1 &&
+            Array.from(list.parent.modifiers ?? []).some(m => m.kind === kinds.ExportKeyword) &&
+            (syntax.isArrowFunction(signature) || signature.name), "unsupported");
     }
-    if (!method.body || Array.from(method.parameters).some(p => !p.type) || method.parent.heritageClauses?.length) fail("unsupported");
-    return method.name;
+    if (syntax.isFunctionDeclaration(signature)) {
+        const modifiers = Array.from(signature.modifiers ?? [], m => m.kind);
+        requireScope(modifiers.includes(kinds.ExportKeyword) && !modifiers.includes(kinds.DefaultKeyword), "unsupported");
+        if (Array.from(source.statements).some(n => n !== signature && syntax.isFunctionDeclaration(n) &&
+            n.name?.text === signature.name.text)) fail("ambiguous_target");
+    }
+    if (!signature.body || Array.from(signature.parameters).some(p => !p.type) || signature.parent.heritageClauses?.length) fail("unsupported");
+    return declaration.name;
 }
 
 // Compare complete compiler reference groups, including the aliases that must
@@ -161,7 +177,7 @@ function functionRefs(groups, name, sources, syntax) {
             const alias = specifier && p.propertyName && p.name === node;
             if (alias) aliases.add(node.text);
             requireScope(specifier || (syntax.isCallExpression(p) && p.expression === node) ||
-                (syntax.isFunctionDeclaration(p) && node === name), "unsupported");
+                node === name, "unsupported");
             requireScope(!alias || node.text !== name.text, "unsupported");
             const edit = node.text === name.text;
             if (edit) hits.push({f, at: node.getStart()});
@@ -239,7 +255,9 @@ async function rename({ files: input, entry, file, symbol, newName }) {
     const checker = ls.getProgram().getTypeChecker();
     const binding = checker.getSymbolAtLocation(name);
     if (binding?.declarations?.length !== 1) fail("ambiguous_target");
-    const fn = ts.isFunctionDeclaration(name.parent);
+    // Const aliases must stay local even when a barrel re-exports the binding.
+    const renameExports = ts.isFunctionDeclaration(name.parent);
+    const fn = renameExports || ts.isVariableDeclaration(name.parent);
     if (fn) requireScope(!composite && file.endsWith(".ts") && version === "6.0.3", "unsupported");
     else rejectDynamicCalls(ls.getProgram(), sources, name.text);
     function references(service, at) {
@@ -249,7 +267,7 @@ async function rename({ files: input, entry, file, symbol, newName }) {
         return functionRefs(groups.map(g => g.references.map(r =>
             ts.getTokenAtPosition(program.getSourceFile(r.fileName), r.textSpan.start))), token, sources, ts);
     }
-    const locations = ls.findRenameLocations(target, name.getStart(), false, false, !fn);
+    const locations = ls.findRenameLocations(target, name.getStart(), false, false, !renameExports);
     if (!locations?.length) fail("unsupported");
     const hits = locations.map(({fileName, textSpan, prefixText, suffixText}) => {
         requireScope(sources.has(fileName) && !prefixText && !suffixText && textSpan.length === name.text.length, "unsupported");
@@ -264,7 +282,7 @@ async function rename({ files: input, entry, file, symbol, newName }) {
     let next;
     try { next = project(files, absolute(entry)).ls; } catch { fail("rename_conflict"); }
     if (fn && references(next, position).bindings !== before.bindings) fail("rename_conflict");
-    const rebound = next.findRenameLocations(target, position, false, false, !fn);
+    const rebound = next.findRenameLocations(target, position, false, false, !renameExports);
     if (!rebound || rebound.some(l => !expected.delete(l.fileName + ":" + l.textSpan.start)) || expected.size)
         fail("rename_conflict");
     return {configs, sources: [...sources].map(relative), old:name.text, offset:Buffer.byteLength(source.text.slice(0,name.getStart())), edits};
