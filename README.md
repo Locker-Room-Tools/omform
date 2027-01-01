@@ -5,19 +5,56 @@ Give it a workspace-relative file and the current symbol selector. The
 language worker computes the edits. The host checks and writes them and
 returns an operation ID for Undo.
 
-This is an unsigned local preview for Apple silicon macOS. Use a disposable
+This source preview builds an unsigned local package for Apple silicon macOS. Use a disposable
 copy of a trusted project. MSBuild and package targets can run code with
 your permissions. Stop concurrent editors and formatters during writes.
 
 See the [product priorities](PRODUCT.md), [roadmap](ROADMAP.md) and
 [development process](PROCESS.md).
 
-## Build and check
+## First edit from source
 
-Use Go 1.26 with cgo, Git, Bash, Node.js 24+, npm and the .NET 10 SDK.
-Put gopls 0.24.0 on PATH for the installed Go tests. Building gopls
-from source requires Go 1.27 or toolchain auto-selection.
-The package script builds committed HEAD.
+On Apple silicon macOS, install Git, Go 1.26 with cgo, Bash, Node.js 24+,
+npm, jq and the .NET 10 SDK. Allow network access for the initial build.
+Use a trusted checkout on local APFS. The package script builds committed
+HEAD and keeps the executable and workers together. No global installation
+or language server is needed for this example.
+
+From the repository root, run this block in Bash. It edits a fresh copy
+of the included C# solution under your home directory.
+
+```bash
+(
+  set -eo pipefail
+  archive=$(bash scripts/package.sh | tail -n 1)
+  demo=$(mktemp -d "$HOME/omform-demo.XXXXXXXX")
+  echo "Demo directory: $demo"
+  tar -xzf "$archive" -C "$demo" --strip-components 1
+  fixture=research/probes/roslyn/fixture
+  cp -R "$fixture" "$demo/work"
+  run() {
+    "$demo/omform" "$1" --root "$demo/work" --trust-solution Fixture.slnx \
+      --allow-writes "${@:2}"
+  }
+  receipt=$(run rename --file Library/Measurements.cs \
+    --symbol 'Measurements.Measure(int, int)' --new-name Compute)
+  echo "$receipt"
+  grep -F 'Measurements.Compute(9, 4) + Unrelated.Measure(9, 4)' "$demo/work/Consumer/Usage.cs"
+  run undo --operation-id "$(jq -er .operation_id <<< "$receipt")"
+  diff -r "$fixture" "$demo/work"
+)
+```
+
+Expect two edits in two files. The caller still uses `Unrelated.Measure`.
+Undo starts a new process and restores the original files. A successful
+`diff` prints nothing. Repeating the original rename before Undo would
+return `symbol_not_found` because the declaration now has a different name.
+Keep the printed directory to try more commands or remove it when finished.
+
+## Check the full package
+
+For Go Rename tests also put gopls 0.24.0 on PATH. Building gopls from
+source requires Go 1.27 or toolchain auto-selection.
 
 ```sh
 set -eo pipefail

@@ -68,6 +68,19 @@ change before applying another. Only the latest operation is undoable. Even whit
 in a touched file can block Undo. On refusal, inspect the receipt and
 current diff. Record any manual repairs and unsupported scopes at handoff.
 
+## Pull request checks
+
+CI runs on pull requests. A newer run cancels the previous run for the
+same PR. Every PR checks commit subjects and whitespace. Outside main,
+changes limited to top-level Markdown, the installation and Go guides
+or LICENSE skip toolchain setup. Other PRs also check formatting, hooks,
+Go vet, unit tests and Node probes.
+
+A ready PR into main must pass the GitFlow and fast checks before the
+Linux integration and macOS arm64 package jobs start in parallel. Require
+all three jobs to succeed before merging. Pushes do not repeat these jobs.
+CI builds the package for testing only.
+
 ## GitFlow and Conventional Commits
 
 Start a short topic branch from `dev` and target `dev` for review.
