@@ -16,6 +16,9 @@ func TestCLIHelpAndInvalidArguments(t *testing.T) {
 		if err != nil || !bytes.Contains(out, []byte("'Measurements.Compute(int, int)'")) {
 			t.Fatalf("help %v: %s (%v)", args, out, err)
 		}
+		if args[0] == "change-signature" && !bytes.Contains(out, []byte(`--symbol 'NewLineExtensions.AsString(this Newline)' --changes '[{"rename":"newline","to":"newLine"}]'`)) {
+			t.Fatalf("missing extension method example: %s", out)
+		}
 	}
 	binding := []string{"--root", t.TempDir(), "--trust-solution", "Fixture.slnx"}
 	target := []string{"--file", "Library/Measurements.cs", "--symbol", "Measurements.Measure(int, int)"}
@@ -27,6 +30,8 @@ func TestCLIHelpAndInvalidArguments(t *testing.T) {
 		{"rename", []string{"--allow-writes", "--new-name", "--help"}, "missing value for --new-name"},
 		{"rename", []string{"--allow-writes", "--new-name", "Compute", "--restore-from", "relative"}, "absolute package directory"},
 		{"rename", []string{"--restore-from", "/feed", "--restore-from", "/other"}, "expected --restore-from exactly once"},
+		{"rename", []string{"--allow-writes", "--new-name", "Compute", "--build-from", "relative"}, "absolute package directory"},
+		{"rename", []string{"--allow-writes", "--new-name", "Compute", "--restore-from", "/feed", "--build-from", "/feed"}, "choose only one"},
 		{"rename", []string{"--allow-writes", "--scope", "all"}, "unexpected argument"},
 		{"rename", []string{"--allow-writes", "--allow-writes"}, "expected --allow-writes exactly once"},
 		{"change-signature", []string{"--allow-writes", "--changes", "[]"}, "nonempty array"},

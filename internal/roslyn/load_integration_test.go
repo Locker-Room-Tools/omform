@@ -76,6 +76,25 @@ func TestLoadSolution(t *testing.T) {
 		}
 		return got
 	}
+	t.Run("private build", func(t *testing.T) {
+		defer func() { engine.prepared = nil }()
+		feed := t.TempDir()
+		cleanup, err := engine.Prepare(t.Context(), session, feed, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer cleanup()
+		load(t, nil)
+		load(t, nil)
+		write(method, "#error failed build")
+		defer write(method, files[method])
+		if cleanup, err := engine.Prepare(t.Context(), session, feed, true); err == nil {
+			cleanup()
+			t.Fatal("accepted failed build")
+		} else if LoadReason(err) != "build_failed" {
+			t.Fatal(err)
+		}
+	})
 	got := load(t, nil)
 	if got.Solution != entry || got.Configuration != "Debug" || len(got.Projects) != 2 || got.Inputs[settings] != digest([]byte(files[settings])) || got.Inputs[excluded] != "" {
 		t.Fatalf("unexpected scope: %+v", got)
@@ -151,7 +170,7 @@ func TestLoadSolution(t *testing.T) {
 		defer write(lib, files[lib])
 		load(t, errIncompleteProject)
 		defer func() { engine.prepared = nil }()
-		cleanup, err := engine.Prepare(t.Context(), session, feed)
+		cleanup, err := engine.Prepare(t.Context(), session, feed, false)
 		if err != nil {
 			t.Fatal(err)
 		}

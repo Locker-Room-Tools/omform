@@ -122,6 +122,9 @@ func (e Engine) withSnapshot(ctx context.Context, s *workspace.Session, source s
 	}
 	defer staged.Close()
 	if p := e.prepared; p != nil {
+		if p.build {
+			cmd.Env = append(cmd.Env, "OMFORM_PRIVATE_BUILD=1")
+		}
 		current, err := captureTree(ctx, staged, "", true)
 		if err != nil || !maps.Equal(current, p.files) {
 			return errStale
@@ -317,21 +320,26 @@ func (r Solution) validate(staged *workspace.Session, before map[string]string) 
 			return errStale
 		}
 	}
-	seen := make(map[string]bool)
+	seen := make(map[string]map[string]bool)
 	for _, p := range r.Projects {
-		if seen[p.Project] || before[p.Project] == "" || r.Inputs[p.Project] == "" || p.Framework == "" {
+		if seen[p.Project][p.Framework] || before[p.Project] == "" || r.Inputs[p.Project] == "" || p.Framework == "" {
 			return errIncompleteProject
 		}
-		seen[p.Project] = true
+		if seen[p.Project] == nil {
+			seen[p.Project] = make(map[string]bool)
+		}
+		seen[p.Project][p.Framework] = true
+		sources := make(map[string]bool, len(p.Sources))
 		for _, path := range p.Sources {
-			if before[path] == "" || r.Inputs[path] == "" {
+			if sources[path] || before[path] == "" || r.Inputs[path] == "" {
 				return errIncompleteProject
 			}
+			sources[path] = true
 		}
 	}
 	for _, p := range r.Projects {
 		for _, ref := range p.References {
-			if !seen[ref] {
+			if seen[ref] == nil {
 				return errIncompleteProject
 			}
 		}
