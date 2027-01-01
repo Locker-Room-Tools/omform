@@ -34,7 +34,8 @@ syntax. A successful edit still needs an independent build or test.
 - C# method and top-level class Rename across agreeing target frameworks.
   Use `type Widget` for a single class declaration. The file keeps its name.
   Change Signature requires one target per project. NuGet preparation requires an explicit
-  local feed. Restart a prepared session before the next edit.
+  local feed. A verified restore-only MCP session can continue after an
+  edit. Restart after a private build or a stale preparation refusal.
 - TypeScript method Rename in a single project or a referenced composite
   pair. Keep relative config inheritance inside the checkout. The worker
   bundles TypeScript 6.0.3 and 3.9.7. Linked files are unsupported.

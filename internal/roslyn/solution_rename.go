@@ -52,8 +52,11 @@ func (e *SolutionEngine) Rename(ctx context.Context, snapshot application.Snapsh
 	if r.NewName == "" && len(r.Changes) == 0 {
 		return nil, nil, "invalid_name"
 	}
-	if e.prepared != nil && snapshot != nil && !matchesSnapshot(snapshot, e.prepared.before) {
-		return nil, nil, "prepared_snapshot_changed"
+	if p := e.prepared; p != nil && snapshot != nil {
+		if p.expired || !matchesSnapshot(snapshot, p.before) || len(p.pending) > 0 && !e.advance(ctx, snapshot) {
+			p.expired = true
+			return nil, nil, "prepared_snapshot_changed"
+		}
 	}
 	if e.Scope == nil && e.BindInputs != nil {
 		if err := e.LoadScope(ctx); err != nil {

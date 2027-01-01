@@ -13,10 +13,13 @@ import (
 )
 
 type preparedTree struct {
+	tree          *os.Root
 	session       *workspace.Session
 	run           string
 	before, files map[string]string
 	loaded, build bool
+	pending       []string
+	expired       bool
 }
 
 func dotnet(ctx context.Context, run string, args ...string) *exec.Cmd {
@@ -37,7 +40,12 @@ func (e *Engine) Prepare(ctx context.Context, s *workspace.Session, feed string,
 	if err != nil {
 		return nil, err
 	}
-	cleanup := func() { _ = os.RemoveAll(run) }
+	tree, err := os.OpenRoot(filepath.Join(run, "tree"))
+	if err != nil {
+		_ = os.RemoveAll(run)
+		return nil, err
+	}
+	cleanup := func() { _ = tree.Close(); _ = os.RemoveAll(run) }
 	cmd := dotnet(ctx, run, "restore", filepath.Join(run, "tree", s.Solution()),
 		"--source", feed, "--packages", filepath.Join(run, "tree", "obj", "packages"),
 		"--no-http-cache", "--disable-build-servers", "-p:NuGetAudit=false", "-p:RestoreAdditionalProjectSources=")
@@ -71,7 +79,7 @@ func (e *Engine) Prepare(ctx context.Context, s *workspace.Session, feed string,
 		cleanup()
 		return nil, errStale
 	}
-	e.prepared = &preparedTree{session: s, run: run, before: before, files: files, build: build}
+	e.prepared = &preparedTree{tree: tree, session: s, run: run, before: before, files: files, build: build}
 	return cleanup, nil
 }
 

@@ -163,6 +163,32 @@ func checkCLICSharp(t *testing.T, bin string) {
 	}
 	checkCLITree(t, root, changed)
 
+	t.Run("prepared", func(t *testing.T) {
+		tree := filepath.Join(t.TempDir(), "tree")
+		if err := workspace.CopyFixture(tree, os.DirFS(fixture)); err != nil {
+			t.Fatal(err)
+		}
+		var first, second cliIntegrationReceipt
+		t.Run("session", func(t *testing.T) {
+			cmd := exec.CommandContext(t.Context(), bin, "serve", "--root", tree, "--trust-solution", scope, "--allow-writes", "--restore-from", t.TempDir())
+			c := connect(t, &mcp.CommandTransport{Command: cmd})
+			text := call(t, c, "rename_symbol", `{"file":"Library/Measurements.cs","symbol":"Measurements.Measure(int, int)","new_name":"Compute"}`, "")
+			if json.Unmarshal([]byte(text), &first) != nil || first.ID == "" {
+				t.Fatal(text)
+			}
+			checkCLITree(t, tree, renamed)
+			text = call(t, c, "change_signature", `{"file":"Library/Measurements.cs","symbol":"Measurements.Compute(int, int)","changes":[{"rename":"minuend","to":"left"},{"move":"left","position":1}]}`, "")
+			if json.Unmarshal([]byte(text), &second) != nil || second.ID == "" || second.ID == first.ID {
+				t.Fatal(text)
+			}
+			checkCLITree(t, tree, changed)
+		})
+		if second.ID != "" {
+			runCLIReceipt(t, bin, tree, scope, "", "undo", "--operation-id", second.ID)
+			checkCLITree(t, tree, renamed)
+		}
+	})
+
 	t.Run("stale", func(t *testing.T) {
 		dir := t.TempDir()
 		dotnet, err := exec.LookPath("dotnet")

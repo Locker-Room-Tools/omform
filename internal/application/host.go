@@ -71,6 +71,13 @@ type Host struct {
 	active    sync.Mutex
 }
 
+// Only a confirmed commit supplies postimages. Other write outcomes invalidate cached inputs.
+func (h *Host) afterWrite(changes []Change) {
+	if observer, ok := h.Engine.(interface{ AfterWrite([]Change) }); ok {
+		observer.AfterWrite(changes)
+	}
+}
+
 func (h *Host) Rename(ctx context.Context, r Rename) Outcome {
 	// shortcut: the standalone host has one slot. Add a FIFO with shared mode.
 	if !h.active.TryLock() {
@@ -101,8 +108,11 @@ func (h *Host) Rename(ctx context.Context, r Rename) Outcome {
 		return Outcome{Reason: "engine_failed"}
 	}
 	out := h.withIncident(ctx, h.Workspace.Commit(ctx, before, changes))
-	if out.Reason == "" && out.OperationID != "" {
+	if out.Reason == "" && out.Status == "" && out.OperationID != "" {
 		out.Diagnostics = diagnostics
+		h.afterWrite(changes)
+	} else {
+		h.afterWrite(nil)
 	}
 	return out
 }
@@ -122,6 +132,7 @@ func (h *Host) Undo(ctx context.Context, id string) Outcome {
 	if err != nil {
 		return refusal(err)
 	}
+	h.afterWrite(nil)
 	return h.withIncident(ctx, h.Workspace.Restore(ctx, before, id))
 }
 
@@ -140,6 +151,7 @@ func (h *Host) Recover(ctx context.Context, id string) Outcome {
 	if ctx.Err() != nil {
 		return Cancelled(ctx)
 	}
+	h.afterWrite(nil)
 	return h.Workspace.Recover(ctx, id)
 }
 

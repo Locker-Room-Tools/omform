@@ -51,8 +51,23 @@ Method and class Rename check each declared target framework. Shared files must
 belong to one project and agree on every edit across contexts. Distinct
 target output paths are required. Change Signature, including parameter
 rename, requires a single target per project.
-Restart the prepared MCP server after a successful edit before asking for
-another. Undo and recovery need no feed.
+
+With `serve --restore-from`, issue the next edit using the new signature.
+For example, after renaming `Service.Process()` to `Run`, use
+`Service.Run()` in the next request. Each edit has its own ID. Undo of
+the second edit preserves the first. No additional restore runs.
+
+Continuation requires a trusted SDK project with declarative restore
+inputs. Omform checks the committed source hashes and private assets
+before reevaluating the solution. Custom MSBuild targets, unverified
+imports or property functions can require a restart. Use a fresh process
+for projects whose package or SDK restore logic depends on source text.
+Always restart after a successful edit with `--build-from`.
+
+On `prepared_snapshot_changed`, inspect the current sources and restart
+with the same preparation option. Do not retry the earlier successful
+edit. Undo and recovery need no feed. Restart before editing again after
+Undo, recovery or a failed write.
 
 For [Go parameter addition](go-rename.md#append-a-required-parameter), only Go is needed.
 For Go Rename, verify `go version` and `gopls version` in the launching environment.

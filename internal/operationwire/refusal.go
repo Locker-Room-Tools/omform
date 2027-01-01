@@ -18,7 +18,7 @@ func Refusal(code string) Receipt {
 		message = "Select a single root Go module without go.work, nested modules, vendor directories or local replacements."
 	case "prepared_snapshot_changed":
 		reason = "stale"
-		message = "The worktree changed since preparation. Check the current signature and restart with --restore-from before another edit. Undo needs no feed."
+		message = "The prepared C# session cannot continue safely. Check the worktree and restart with the original --restore-from or --build-from option. Undo needs no feed."
 	case "missing_restore_assets":
 		reason = "incomplete_project"
 		message = "NuGet assets are missing in the private copy. For a trusted solution, restart with --restore-from and an absolute local package directory."
