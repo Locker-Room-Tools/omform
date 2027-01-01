@@ -32,10 +32,10 @@ Milestones describe outcomes independently of release numbers.
 | M22 · Go build coverage | Rename across default and integration builds with a single Undo. | Done · local candidate |
 | M23 · Go Change Signature | Evaluate adding a parameter with different arguments at production and test callers. | Closed · discovery only |
 | M23.1 · Go parameter addition | Append a required Go parameter with a shared argument or explicit diagnostics. | Done · local candidate |
+| M24 · C# and TypeScript Rename | Decide where type Rename removes repeated manual edits in a real consumer task. | Discovery |
 
 ## Following milestones
 
 | Milestone | Outcome |
 | --- | --- |
-| M24 · C# and TypeScript Rename | Extend type Rename where consumer tasks justify it and bindings can be verified. |
 | M25 · Move Symbol | Compare a cross-namespace move against normal agent tools. |
