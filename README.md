@@ -1,9 +1,15 @@
-# Omform
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/omform-dark.svg">
+    <img src="assets/brand/omform-light.svg" width="295" alt="Omform">
+  </picture>
+</p>
 
-Omform applies semantic refactorings through a CLI or a stdio MCP server.
-Give it a workspace-relative file and the current symbol selector. The
-language worker computes the edits. The host checks and writes them and
-returns an operation ID for Undo.
+<p align="center">Semantic refactoring for coding agents through the CLI and MCP.</p>
+
+Give Omform a workspace-relative file, the current symbol selector and
+the change you want. The language worker computes the edits. The host
+checks and writes them and returns an operation ID for Undo.
 
 This source preview builds an unsigned local package for Apple silicon macOS. Use a disposable
 copy of a trusted project. MSBuild and package targets can run code with
@@ -13,6 +19,8 @@ See the [product priorities](PRODUCT.md), [roadmap](ROADMAP.md) and
 [development process](PROCESS.md).
 
 ## First edit from source
+
+<img align="right" width="48" height="48" alt="" src="assets/brand/editor.svg">
 
 On Apple silicon macOS, install Git, Go 1.26 with cgo, Bash, Node.js 24+,
 npm, jq and the .NET 10 SDK. Allow network access for the initial build.
@@ -85,4 +93,4 @@ syntax. A successful edit still needs an independent build or test.
 The [fixture exchange](docs/engine-protocol.md) illustrates the internal
 worker protocol. Use the CLI or MCP to request edits.
 
-[MIT license](LICENSE)
+[Code · MIT](LICENSE) · [Artwork and permissions](ASSETS.md)
