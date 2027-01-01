@@ -41,9 +41,11 @@ Milestones describe outcomes independently of release numbers.
 | M28 · Public preview readiness | Verify clean installation, language limits and recovery from the public export. | Done · local rehearsal |
 | M29 · Public source preview | Build from source and verify a first refactoring and Undo. | Done |
 | M29.1 · Public development workflow | Document ticket and PR workflows and introduce Omform artwork. | Done |
+| M30 · Native TypeScript feasibility | Verify method Rename with the native compiler on a real project. | Done |
+| M30.1 · Native TypeScript Rename | Rename a method and undo it through CLI and MCP in one TypeScript 7.1.2 project. | Verified locally |
 
 ## Following milestones
 
 | Milestone | Outcome |
 | --- | --- |
-| Pending review | Prioritize first-use blockers, TypeScript support and the Go library. |
+| Pending review | Revisit TypeScript function and type Rename and the Go library. |

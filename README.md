@@ -83,7 +83,8 @@ syntax. A successful edit still needs an independent build or test.
   edit. Restart after a private build or a stale preparation refusal.
 - TypeScript method Rename in a single project or a referenced composite
   pair. Keep relative config inheritance inside the checkout. The worker
-  bundles TypeScript 6.0.3 and 3.9.7. Linked files are unsupported.
+  bundles 6.0.3 and 3.9.7 for both layouts and native TypeScript 7.1.2
+  for single projects. Linked files are unsupported.
 - [Go method, function and type Rename and trailing parameter addition](docs/go-rename.md) in one trusted module, using
   cached dependencies and checking the default build plus `integration` when declared. Rename requires Go and gopls on PATH. Parameter addition needs only Go.
 - Undo covers the latest successful operation in a worktree. Keep the

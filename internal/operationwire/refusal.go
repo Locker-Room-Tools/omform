@@ -47,13 +47,13 @@ func Refusal(code string) Receipt {
 		message = "Unsupported ." + ext + " extension or casing. Use a tool that covers every source in this checkout. Omform accepts lowercase .ts and .js sources."
 	case "typescript_version":
 		reason = "incomplete_project"
-		message = "Check node_modules/typescript/package.json. The installed version must match bundled TypeScript 3.9.7 or 6.0.3."
+		message = "Check node_modules/typescript/package.json. The installed version must match bundled TypeScript 3.9.7, 6.0.3 or 7.1.2."
 	case "tsconfig":
 		reason = "incomplete_project"
 		message = "Check tsconfig.json and its base configs. Use relative extends paths inside the checkout and enable type checking."
 	case "project_references":
 		reason = "incomplete_project"
-		message = "Check project references. Select one project or an empty root referencing a composite library and its composite consumer."
+		message = "Check project references. Use one project. Only TypeScript 3 and 6 also support an empty root referencing a composite library and its consumer."
 	case "missing_ts_helper":
 		reason = "incomplete_project"
 		message = "TypeScript cannot resolve an imported helper (TS2354). Prepare the project's tslib dependency in the checkout."
