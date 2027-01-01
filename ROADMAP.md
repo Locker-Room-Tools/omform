@@ -34,9 +34,10 @@ Milestones describe outcomes independently of release numbers.
 | M23.1 · Go parameter addition | Append a required Go parameter with a shared argument or explicit diagnostics. | Done · local candidate |
 | M24 · C# and TypeScript Rename | Decide where type Rename removes repeated manual edits in a real consumer task. | Closed · discovery only |
 | M24.1 · C# class Rename | Rename a top-level class and its callers in one operation without moving files. | Done · local candidate |
+| M25 · Move Symbol | Compare a cross-namespace move against normal agent tools. | Closed · deferred |
 
 ## Following milestones
 
 | Milestone | Outcome |
 | --- | --- |
-| M25 · Move Symbol | Compare a cross-namespace move against normal agent tools. |
+| Pending review | Choose the next user outcome after M25. |
