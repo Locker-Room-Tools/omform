@@ -1,7 +1,7 @@
 # Omform
 
 Omform applies semantic refactorings through a CLI or a stdio MCP server.
-Give it a workspace-relative file and the current method signature. The
+Give it a workspace-relative file and the current symbol selector. The
 language worker computes the edits. The host checks and writes them and
 returns an operation ID for Undo.
 
@@ -31,7 +31,8 @@ syntax. A successful edit still needs an independent build or test.
 
 ## Supported scope
 
-- C# method Rename across target frameworks when all contexts agree.
+- C# method and top-level class Rename across agreeing target frameworks.
+  Use `type Widget` for a single class declaration. The file keeps its name.
   Change Signature requires one target per project. NuGet preparation requires an explicit
   local feed. Restart a prepared session before the next edit.
 - TypeScript method Rename in a single project or a referenced composite

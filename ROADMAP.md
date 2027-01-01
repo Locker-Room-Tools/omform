@@ -33,6 +33,7 @@ Milestones describe outcomes independently of release numbers.
 | M23 · Go Change Signature | Evaluate adding a parameter with different arguments at production and test callers. | Closed · discovery only |
 | M23.1 · Go parameter addition | Append a required Go parameter with a shared argument or explicit diagnostics. | Done · local candidate |
 | M24 · C# and TypeScript Rename | Decide where type Rename removes repeated manual edits in a real consumer task. | Closed · discovery only |
+| M24.1 · C# class Rename | Rename a top-level class and its callers in one operation without moving files. | In progress |
 
 ## Following milestones
 

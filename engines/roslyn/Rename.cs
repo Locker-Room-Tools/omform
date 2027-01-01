@@ -186,21 +186,36 @@ internal static partial class Rename
             return Unsupported("symbol_not_found");
 
         var selectorTokens = tokens.Where(t => !t.IsKind(SyntaxKind.EndOfFileToken)).Select(t => t.Text).ToArray();
-        var matches = model.SyntaxTree.GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>()
-            .Where(m => Signature(m).SequenceEqual(selectorTokens)).Take(2).ToArray();
+        bool renameClass = selectorTokens is ["type", _];
+
+        SyntaxToken[] Matches(SemanticModel context)
+        {
+            var nodes = context.SyntaxTree.GetRoot().DescendantNodes();
+            if (renameClass)
+                return nodes.OfType<ClassDeclarationSyntax>()
+                    .Where(c => c.Parent is CompilationUnitSyntax or BaseNamespaceDeclarationSyntax &&
+                        c.Identifier.Text == selectorTokens[1])
+                    .Select(c => c.Identifier).Take(2).ToArray();
+            return nodes.OfType<MethodDeclarationSyntax>()
+                .Where(m => Signature(m).SequenceEqual(selectorTokens))
+                .Select(m => m.Identifier).Take(2).ToArray();
+        }
+
+        var matches = Matches(model);
         if (matches.Length == 0)
             return Unsupported("symbol_not_found");
         if (matches.Length > 1)
             return new { status = "ambiguous", reason = "multiple_bindings" };
 
-        var token = matches[0].Identifier;
-        var symbol = model.GetDeclaredSymbol(matches[0]);
-        if (symbol is not null && symbol.ContainingType.GetMembers(symbol.Name).OfType<IMethodSymbol>()
-            .Count(member => member.GetDocumentationCommentId() == symbol.GetDocumentationCommentId()) > 1)
+        var token = matches[0];
+        var target = model.GetDeclaredSymbol(token.Parent!);
+        if (target is IMethodSymbol selected && selected.ContainingType.GetMembers(selected.Name).OfType<IMethodSymbol>()
+            .Count(member => member.GetDocumentationCommentId() == selected.GetDocumentationCommentId()) > 1)
             return new { status = "ambiguous", reason = "multiple_bindings" };
         if (ordered?.Any(e => e.Type is not null || e.ReturnType is not null) != true && !await CompilesAsync(before))
             return Unsupported("incomplete_project");
-        if (symbol is not { MethodKind: MethodKind.Ordinary } || symbol.DeclaringSyntaxReferences.Length != 1)
+        if (target is not (IMethodSymbol { MethodKind: MethodKind.Ordinary } or INamedTypeSymbol { TypeKind: TypeKind.Class }) ||
+            target.DeclaringSyntaxReferences.Length != 1)
             return Unsupported("unsupported");
 
         if (multiTarget)
@@ -211,21 +226,24 @@ internal static partial class Rename
                 if (linked is null)
                     return Unsupported("rename_conflict");
                 var other = (await linked.GetSemanticModelAsync())!;
-                var declarations = other.SyntaxTree.GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>()
-                    .Where(m => Signature(m).SequenceEqual(selectorTokens)).Take(2).ToArray();
-                if (declarations.Length != 1 || declarations[0].Identifier.Span != token.Span ||
-                    other.GetDeclaredSymbol(declarations[0]) is not IMethodSymbol method ||
-                    method.GetDocumentationCommentId() != symbol.GetDocumentationCommentId() ||
-                    method.RefKind != symbol.RefKind || method.IsStatic != symbol.IsStatic ||
-                    method.ReturnType.ToDisplayString() != symbol.ReturnType.ToDisplayString())
+                var declarations = Matches(other);
+                if (declarations.Length != 1 || declarations[0].Span != token.Span ||
+                    other.GetDeclaredSymbol(declarations[0].Parent!) is not { } peer ||
+                    peer.DeclaringSyntaxReferences.Length != 1 || peer.Kind != target.Kind ||
+                    peer.GetDocumentationCommentId() != target.GetDocumentationCommentId() ||
+                    peer.IsStatic != target.IsStatic ||
+                    target is IMethodSymbol method && (peer is not IMethodSymbol m || m.RefKind != method.RefKind ||
+                        m.ReturnType.ToDisplayString() != method.ReturnType.ToDisplayString()))
                     return Unsupported("rename_conflict");
             }
         }
 
         var diagnostics = new List<Site>();
-        ISymbol targetSymbol = symbol;
+        ISymbol targetSymbol = target;
         if (parameterName is not null || ordered is not null)
         {
+            if (target is not IMethodSymbol symbol || token.Parent is not MethodDeclarationSyntax declaration)
+                return Unsupported("unsupported");
             // This slice verifies one declaration. Related contracts need a coordinated edit.
             if (symbol.IsOverride || symbol.IsVirtual || symbol.IsAbstract ||
                 symbol.ContainingType.TypeKind == TypeKind.Interface ||
@@ -236,18 +254,18 @@ internal static partial class Rename
                 return Unsupported("unsupported");
             if (ordered is not null)
             {
-                var list = matches[0].ParameterList;
-                var result = await ChangeSignatureAsync(document, matches[0], symbol, ordered, diagnostics);
+                var list = declaration.ParameterList;
+                var result = await ChangeSignatureAsync(document, declaration, symbol, ordered, diagnostics);
                 if (result.Edits is null)
                     return diagnostics.Count == 0 ? Unsupported(result.Reason) :
                         new { status = "unsupported", reason = result.Reason, diagnostics };
-                SyntaxNode evidence = ordered.All(e => e.ReturnType is not null) ? matches[0].ReturnType : list;
+                SyntaxNode evidence = ordered.All(e => e.ReturnType is not null) ? declaration.ReturnType : list;
                 return Candidate(result.Edits, evidence.SpanStart, evidence.ToString());
             }
             var parameter = symbol.Parameters.FirstOrDefault(p => p.Name == parameterName);
             if (parameter is null)
                 return Unsupported("symbol_not_found");
-            token = matches[0].ParameterList.Parameters[parameter.Ordinal].Identifier;
+            token = declaration.ParameterList.Parameters[parameter.Ordinal].Identifier;
             if (token.Text != parameterName)
                 return Unsupported("unsupported");
             if (symbol.Parameters.Any(p => p.Name == newName && p.Ordinal != parameter.Ordinal))
@@ -267,12 +285,15 @@ internal static partial class Rename
         Solution after;
         try
         {
-            after = await Renamer.RenameSymbolAsync(before, targetSymbol, new SymbolRenameOptions(), newName);
+            after = await Renamer.RenameSymbolAsync(before, targetSymbol, new SymbolRenameOptions(RenameFile: false), newName);
         }
         catch (ArgumentException)
         {
             return Unsupported("rename_conflict");
         }
+        if (renameClass && after.GetChanges(before).GetProjectChanges()
+            .Any(p => p.GetAddedDocuments().Any() || p.GetRemovedDocuments().Any()))
+            return Unsupported("rename_conflict");
         if (!await CompilesAsync(after))
             return Unsupported("rename_conflict");
 
@@ -285,6 +306,8 @@ internal static partial class Rename
         var updatedToken = updatedModel.SyntaxTree.GetRoot().FindToken(declarationPosition);
         ISymbol? updatedSymbol = (targetSymbol, updatedToken.Parent) switch
         {
+            (INamedTypeSymbol, ClassDeclarationSyntax c) when updatedToken == c.Identifier =>
+                updatedModel.GetDeclaredSymbol(c),
             (IMethodSymbol, MethodDeclarationSyntax m) when updatedToken == m.Identifier =>
                 updatedModel.GetDeclaredSymbol(m),
             (IParameterSymbol p, ParameterSyntax arg) when updatedToken == arg.Identifier &&
@@ -320,9 +343,9 @@ internal static partial class Rename
                 expectedLocations.Add(new TextSpan(span.Start + shift, newName.Length));
                 shift += newName.Length - span.Length;
             }
+            var changes = oldLocations.Select(span => new TextChange(span, newName)).ToList();
             if (!newLocations.SequenceEqual(expectedLocations) ||
-                !texts[path].WithChanges(oldLocations.Select(span => new TextChange(span, newName)))
-                    .ContentEquals(await newDocument.GetTextAsync()))
+                !texts[path].WithChanges(changes).ContentEquals(await newDocument.GetTextAsync()))
                 return Unsupported("rename_conflict");
 
             if (!agreed.TryAdd(path, oldLocations))
@@ -332,7 +355,8 @@ internal static partial class Rename
                 continue;
             }
             if (oldLocations.Length != 0)
-                replacements[id] = (await newDocument.GetTextChangesAsync(oldDocument)).ToList();
+                // A diff can combine a constructor and its XML cref into a single replacement.
+                replacements[id] = renameClass ? changes : (await newDocument.GetTextChangesAsync(oldDocument)).ToList();
         }
         return Candidate(replacements, position, token.Text);
 
@@ -402,15 +426,38 @@ internal static partial class Rename
         var locations = new List<(DocumentId Document, TextSpan Span)> { (declaration, identifier) };
         foreach (var id in solution.GetDocument(declaration)!.GetLinkedDocumentIds())
             locations.Add((id, identifier));
+        // FindReferences reports calls to constructors but omits their declaration tokens.
+        if (symbol is INamedTypeSymbol)
+        {
+            foreach (var id in locations.Select(site => site.Document).ToArray())
+            {
+                var root = (await solution.GetDocument(id)!.GetSyntaxRootAsync())!;
+                if (root.FindToken(identifier.Start).Parent is not ClassDeclarationSyntax type ||
+                    type.Identifier.Span != identifier)
+                    return null;
+                foreach (var member in type.Members)
+                {
+                    if (member is ConstructorDeclarationSyntax ctor)
+                        locations.Add((id, ctor.Identifier.Span));
+                    else if (member is DestructorDeclarationSyntax destructor)
+                        locations.Add((id, destructor.Identifier.Span));
+                }
+            }
+        }
         var references = await SymbolFinder.FindReferencesAsync(symbol, solution);
         foreach (var reference in references.SelectMany(group => group.Locations))
         {
-            if (reference.IsImplicit || !solution.ContainsDocument(reference.Document.Id) ||
+            if (!solution.ContainsDocument(reference.Document.Id) ||
                 reference.IsCandidateLocation && omissions?.Contains((reference.Document.Id, reference.Location.SourceSpan.Start)) != true)
                 return null;
             var root = (await reference.Document.GetSyntaxRootAsync())!;
             var token = root.FindToken(reference.Location.SourceSpan.Start, findInsideTrivia: true);
-            if (!token.IsKind(SyntaxKind.IdentifierToken) || token.ValueText != symbol.Name)
+            // These constructor references do not spell the class name.
+            if (symbol is INamedTypeSymbol &&
+                (token.Parent is ConstructorInitializerSyntax initializer && token == initializer.ThisOrBaseKeyword ||
+                 token.Parent is ImplicitObjectCreationExpressionSyntax creation && token == creation.NewKeyword))
+                continue;
+            if (reference.IsImplicit || !token.IsKind(SyntaxKind.IdentifierToken) || token.ValueText != symbol.Name)
                 return null;
             locations.Add((reference.Document.Id, token.Span));
         }

@@ -47,7 +47,7 @@ Both options can execute project and package code with your permissions.
 Only use them with trusted inputs. The copy excludes Git metadata, so
 version tools may use a default version.
 
-Method Rename checks each declared target framework. Shared files must
+Method and class Rename check each declared target framework. Shared files must
 belong to one project and agree on every edit across contexts. Distinct
 target output paths are required. Change Signature, including parameter
 rename, requires a single target per project.
@@ -135,6 +135,15 @@ permissions. The following configuration grants write access. Omit
     }
   }
 }
+```
+
+For a top-level C# class use the declaration file and `type Name` without
+namespaces or generic parameters. One declaration must match. Omform
+updates explicit constructors and bound uses. The file keeps its name.
+
+```sh
+"$HOME/$name/omform" rename --root "$root" --trust-solution Orders.slnx \
+  --allow-writes --file Library/Widget.cs --symbol 'type Widget' --new-name Component
 ```
 
 For Go select the root `go.mod`. For TypeScript select the root `tsconfig.json` of the selected workspace.
