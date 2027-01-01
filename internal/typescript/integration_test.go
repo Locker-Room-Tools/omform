@@ -136,3 +136,54 @@ func TestNativeCancellation(t *testing.T) {
 		t.Fatal("worker child survived cancellation")
 	}
 }
+
+func TestExportedConstRename(t *testing.T) {
+	worker, err := filepath.Abs("../../engines/typescript/worker.cjs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const arrow = "export const read = <T>(x:T) => x;"
+	const named = "export const read = function read<T>(x:T):T { return x ? x : read(x); };"
+	const caller = `import {read, read as alias} from "./lib"; read(1); alias(2); function f(read:()=>number){return read()}`
+	for _, version := range []string{"6.0.3", "7.1.2"} {
+		for _, tc := range []struct{ name, lib, extra, reason string }{
+			{"arrow", arrow, "", ""},
+			{"inner recursion", named, "", ""},
+			{"untyped", "export const read: <T>(x:T)=>T = x => x;", "", "symbol_not_found"},
+			{"unexported", "const read = <T>(x:T)=>x; export {read};", "", "unsupported"},
+			{"mutable", strings.Replace(arrow, "const", "let", 1), "", "unsupported"},
+			{"multiple", strings.Replace(arrow, "const", "const spare=1,", 1), "", "unsupported"},
+			{"anonymous", strings.Replace(named, "function read", "function", 1), "", "unsupported"},
+			{"shorthand", arrow, " export const map={read};", "unsupported"},
+			{"capture", named, " function g(take:(x:number)=>number){return read(1)}", "rename_conflict"},
+			{"re-export", arrow, ` export {read} from "./lib";`, "unsupported"},
+		} {
+			t.Run(version+"/"+tc.name, func(t *testing.T) {
+				s := application.Snapshot{}
+				for path, body := range map[string]string{
+					"node_modules/typescript/package.json": `{"version":"` + version + `"}`,
+					"tsconfig.json":                        `{"compilerOptions":{"strict":true}}`,
+					"lib.ts":                               tc.lib,
+					"use.ts":                               caller + tc.extra,
+				} {
+					s[path] = application.Entry{Data: []byte(body)}
+				}
+				authorized := false
+				engine := Engine{Worker: worker, Authorize: func(configs, sources []string) error { authorized = true; return nil }}
+				engine.Bind(s)
+				changes, _, reason := engine.Rename(t.Context(), s, application.Rename{File: "lib.ts", Symbol: "read<T>(T)", NewName: "take"})
+				if reason != tc.reason || authorized != (reason == "") || reason != "" && len(changes) != 0 {
+					t.Fatal(reason, authorized, changes)
+				}
+				if reason != "" {
+					return
+				}
+				wantLib := strings.Replace(tc.lib, "const read", "const take", 1)
+				const wantUse = `import {take, take as alias} from "./lib"; take(1); alias(2); function f(read:()=>number){return read()}`
+				if len(changes) != 2 || string(changes[0].Data) != wantLib || string(changes[1].Data) != wantUse {
+					t.Fatal(changes)
+				}
+			})
+		}
+	}
+}

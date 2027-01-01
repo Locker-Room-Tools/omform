@@ -97,6 +97,33 @@ references. Keep relative config inheritance inside the workspace and
 include every caller. The worker checks the native language server's edits
 against compiler references and verifies bindings again after Rename.
 
+### TypeScript functions
+
+In one project on TypeScript 6.0.3 or 7.1.2, select a named top-level
+function declared with `export function`. For example, to rename
+`export function find<T>(value: T): T`, supply its declaration file and
+`--symbol 'find<T>(T)' --new-name lookup` to `omform rename`. Use the same
+symbol with MCP `rename_symbol`.
+
+For a single top-level exported `const`, use the variable name and the
+initializer's generic parameters and explicit parameter types. Select
+`find<T>(T)` or `search<T>(T)` for the corresponding example below.
+
+```ts
+export const find = <T>(value: T) => value
+export const search = function lookup<T>(value: T) { return value }
+```
+
+Rename changes the binding and its direct callers. The inner name
+`lookup`, recursive calls to it and explicit import aliases stay intact.
+Named imports and re-exports are supported when the compiler can update
+them with simple replacements. For example, a plain re-export of a const
+that requires inserting an alias is refused.
+
+Overloads, default exports, mutable bindings, multiple declarations in
+one statement, shorthand properties and namespace destructuring are
+outside this scope. Check callers outside the project separately.
+
 ## Run CLI commands
 
 Run `"$HOME/$name/omform" --help` or `omform rename --help` with

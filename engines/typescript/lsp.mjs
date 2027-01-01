@@ -4,7 +4,7 @@ import { once } from "node:events";
 import { pathToFileURL } from "node:url";
 import { join } from "node:path";
 
-export function startServer(root, executable, args, { env, onNotification, timeout = 60_000, allowExit } = {}) {
+export function startServer(root, executable, args, { env, onNotification, timeout = 60_000, allowExit, renameExports } = {}) {
   const child = spawn(executable, args, { cwd: root, env });
   const pending = new Map();
   const watchers = new Map();
@@ -61,7 +61,8 @@ export function startServer(root, executable, args, { env, onNotification, timeo
             result = [{ uri: uri("."), name: "fixture" }];
             break;
           case "workspace/configuration":
-            result = message.params.items.map(() => null);
+            result = message.params.items.map(item => renameExports && item.section === "js/ts"
+              ? { preferences: { useAliasesForRenames: false } } : null);
             break;
           case "workspace/applyEdit":
             writes.push(message.params);
