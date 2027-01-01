@@ -36,7 +36,7 @@ Milestones describe outcomes independently of release numbers.
 | M24.1 · C# class Rename | Rename a top-level class and its callers in one operation without moving files. | Done · local candidate |
 | M25 · Move Symbol | Compare a cross-namespace move against normal agent tools. | Closed · deferred |
 | M26 · C# session continuity | Decide whether two dependent edits can share a prepared MCP connection safely. | Closed · discovery only |
-| M26.1 · Prepared C# edits | Apply dependent edits in one verified restore-only MCP session and undo the latest edit. | In progress |
+| M26.1 · Prepared C# edits | Apply dependent edits in one verified restore-only MCP session and undo the latest edit. | Done · local candidate |
 
 ## Following milestones
 
