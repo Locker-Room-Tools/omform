@@ -86,9 +86,16 @@ the pointer where present. Keep the same export visibility.
 ```
 
 For TypeScript, prepare the required declarations as regular files. Use
-a disposable copy without links, including npm bin links. If a local
-TypeScript manifest is present, its version must match bundled 3.9.7 or
-6.0.3. The worker defaults to 6.0.3 when the manifest is absent.
+a disposable copy without links, including npm bin links (use `npm ci
+--no-bin-links` with a lockfile). Omform reads the exact version from
+`node_modules/typescript/package.json` and runs its own bundled compiler.
+Supported versions are 3.9.7, 6.0.3 and native 7.1.2. A missing manifest
+selects 6.0.3. Any other version fails before writing.
+
+Native 7.1.2 supports method Rename in one project without project
+references. Keep relative config inheritance inside the workspace and
+include every caller. The worker checks the native language server's edits
+against compiler references and verifies bindings again after Rename.
 
 ## Run CLI commands
 

@@ -44,10 +44,14 @@ for (const [id, lib] of Object.entries(worker.libraries)) {
   }
 }
 
-for (const name of Object.keys(json(join(pkg, 'typescript/package.json')).dependencies)) {
+const workers = json(join(pkg, 'typescript/package.json')).dependencies
+const native = '@typescript/typescript-' + process.platform + '-' + process.arch
+for (const name of [...Object.keys(workers), native]) {
   const dir = join(pkg, 'typescript/node_modules', name)
   const { version } = json(join(dir, 'package.json'))
-  for (const file of ['LICENSE.txt', 'ThirdPartyNoticeText.txt']) {
+  const isNative = name === 'typescript-7' || name === native
+  if (isNative && workers['typescript-7'] !== 'npm:typescript@' + version) throw Error('Unexpected version of ' + name)
+  for (const file of isNative ? ['LICENSE', 'NOTICE.txt'] : ['LICENSE.txt', 'ThirdPartyNoticeText.txt']) {
     const path = join('typescript/node_modules', name, file)
     if (!existsSync(join(pkg, path))) throw Error('Missing ' + path)
     index.push(name + ' ' + version + ' — ' + path)

@@ -5,10 +5,12 @@ import (
 	"bytes"
 	"context"
 	"maps"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 	"unicode/utf8"
 
@@ -60,10 +62,24 @@ func (e *Engine) Rename(ctx context.Context, s application.Snapshot, r applicati
 	if e.scope == nil || !maps.Equal(e.scope, scope(s)) {
 		return nil, nil, "stale"
 	}
+	var manifest struct {
+		Version string `json:"version"`
+	}
+	if entry, ok := s["node_modules/typescript/package.json"]; ok {
+		if json.Unmarshal(entry.Data, &manifest) != nil ||
+			!slices.Contains([]string{"3.9.7", "6.0.3", "7.1.2"}, manifest.Version) {
+			return nil, nil, "typescript_version"
+		}
+	}
+	native := manifest.Version == "7.1.2"
 	files := map[string]string{}
 	var configs []string
 	for _, name := range slices.Sorted(maps.Keys(e.scope)) {
 		data := s[name].Data
+		if native && (name == "node_modules/typescript/lib/version.cjs" || name == "node_modules/typescript/lib/version.d.cts") {
+			// The compiler's own version shims are never editable project sources.
+			continue
+		}
 		if !utf8.Valid(data) {
 			return nil, nil, "incomplete_project"
 		}
@@ -89,6 +105,17 @@ func (e *Engine) Rename(ctx context.Context, s application.Snapshot, r applicati
 	cmd.Dir = filepath.Dir(e.Worker)
 	cmd.Env = []string{}
 	cmd.Stdin = bytes.NewReader(input)
+	if native {
+		// The host owns cleanup even if cancellation interrupts the worker.
+		dir, err := os.MkdirTemp("", "omform-ts-")
+		if err != nil {
+			return nil, nil, "engine_failed"
+		}
+		defer os.RemoveAll(dir)
+		cmd.Env = []string{"OMFORM_TS_STAGE=" + dir}
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	}
 	out, err := cmd.Output()
 	var result reply
 	if ctx.Err() != nil {
