@@ -45,6 +45,8 @@ func showCLIHelp(args []string) error {
 			fmt.Println(`omform change-signature --root /absolute/worktree --allow-writes --trust-solution go.mod --file store.go --symbol '*Store.Get(string)' --changes '[{"add":"enabled","type":"bool","argument":"false"}]'`)
 			fmt.Println("Change one C# method signature. Supply a JSON array of edits in order, referring to current parameter names.")
 			fmt.Printf("omform change-signature %s --file Library/Measurements.cs --symbol 'Measurements.Compute(int, int)' --changes '[{\"rename\":\"minuend\",\"to\":\"left\"},{\"move\":\"left\",\"position\":1}]'\n", cliBinding)
+			fmt.Println("For a C# extension method keep this on the receiver type. Omit parameter names from --symbol.")
+			fmt.Println(`omform change-signature --root /absolute/worktree --trust-solution Case.slnx --allow-writes --restore-from /absolute/feed --file src/Markdig/Helpers/Newline.cs --symbol 'NewLineExtensions.AsString(this Newline)' --changes '[{"rename":"newline","to":"newLine"}]'`)
 			fmt.Println("Edits support rename/to, move/position (zero-based), remove, add/type (optional position, default, argument), return_type and modifiers/set.")
 		case "undo":
 			fmt.Println("Restore the latest successful refactoring using its receipt's operation_id.")

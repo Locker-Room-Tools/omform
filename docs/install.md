@@ -1,6 +1,6 @@
 # Install a local Omform candidate
 
-This is a private test build for Apple silicon macOS. Keep the executable
+This local preview runs on Apple silicon macOS. Keep the executable
 and both worker directories together. Use local APFS for the checkout
 and home on the same volume. Put Git on PATH for Git worktrees. Provide
 the .NET 10 SDK for C# or Node.js 24+ for TypeScript on the shell or MCP client's
@@ -117,6 +117,19 @@ For C# use the workspace-relative trusted solution instead of
 Signature using the updated selector. The C# worker needs local IPC
 for MSBuild. In shells denying socket creation, solution loading may
 fail after a minute. Omform does not retry through MCP.
+
+For a C# extension method, keep `this` on the receiver type in `--symbol`.
+For example, given `AsString(this Newline newline)` in `NewLineExtensions`,
+put the current parameter name only in `--changes`. This example renames
+that parameter to `newLine`. Set `root` and `feed` to absolute paths and
+adapt the solution and file to your checkout.
+
+```sh
+"$HOME/$name/omform" change-signature --root "$root" --trust-solution Case.slnx \
+  --allow-writes --restore-from "$feed" --file src/Markdig/Helpers/Newline.cs \
+  --symbol 'NewLineExtensions.AsString(this Newline)' \
+  --changes '[{"rename":"newline","to":"newLine"}]'
+```
 
 Each command takes the worktree lock separately. A failure exits
 nonzero with a diagnostic on stderr. The `&&` chain stops and earlier

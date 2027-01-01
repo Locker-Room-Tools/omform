@@ -16,6 +16,9 @@ func TestCLIHelpAndInvalidArguments(t *testing.T) {
 		if err != nil || !bytes.Contains(out, []byte("'Measurements.Compute(int, int)'")) {
 			t.Fatalf("help %v: %s (%v)", args, out, err)
 		}
+		if args[0] == "change-signature" && !bytes.Contains(out, []byte(`--symbol 'NewLineExtensions.AsString(this Newline)' --changes '[{"rename":"newline","to":"newLine"}]'`)) {
+			t.Fatalf("missing extension method example: %s", out)
+		}
 	}
 	binding := []string{"--root", t.TempDir(), "--trust-solution", "Fixture.slnx"}
 	target := []string{"--file", "Library/Measurements.cs", "--symbol", "Measurements.Measure(int, int)"}

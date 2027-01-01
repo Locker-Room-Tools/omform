@@ -15,6 +15,7 @@ func TestInstalledPackage(t *testing.T) {
 	}
 	bin := filepath.Join(dir, "omform")
 	t.Run("Go", func(t *testing.T) { checkGoWorktree(t, bin) })
+	t.Run("Recovery", func(t *testing.T) { checkServeRecovery(t, bin) })
 	t.Run("CSharp", func(t *testing.T) { checkWorktreeRename(t, bin) })
 	t.Run("TypeScript", func(t *testing.T) { checkTypeScriptWorktree(t, bin) })
 	t.Run("CLICSharp", func(t *testing.T) { checkCLICSharp(t, bin) })
