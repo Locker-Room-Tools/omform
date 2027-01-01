@@ -32,7 +32,7 @@ func NewFor(ops Operations, kind language.Kind) *mcp.Server {
 	if kind == language.Go {
 		description = "Rename a Go method, package function or defined type across packages in the default build and, when declared, the integration build. Give its relative declaration file and current signature, e.g. type Store (omit type parameters), Find(int), Map[T](T) or *Cache[T].Put(T, T). Keep the receiver pointer. Omit parameter names and results. Preserve visibility."
 	} else if kind == language.TypeScript {
-		description = "Rename a TypeScript class method across referenced projects. Use a workspace-relative file and current signature, e.g. Formatter.format(string, number). Include class and method generic names and exact parameter types. Omit outer parameter names, optional markers, defaults and return type."
+		description = "Rename a TypeScript class method or a named exported top-level function. Functions require one project on 6.0.3 or 7.1.2 with direct calls and named imports or re-exports. Use a workspace-relative file and current signature, e.g. Formatter.format(string, number) or find<T>(T). Include generic names and exact parameter types. Omit outer parameter names, optional markers, defaults and return type."
 	}
 	s.AddTool(&mcp.Tool{Name: "rename_symbol", InputSchema: rename.schema(), Description: description}, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		a, err := rename.parse(req.Params.Arguments)

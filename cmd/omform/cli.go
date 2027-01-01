@@ -36,6 +36,7 @@ func showCLIHelp(args []string) error {
 		case "rename":
 			fmt.Println("For a top-level C# class use --symbol 'type Widget' and the declaration file. Omit type parameters. The file path stays unchanged.")
 			fmt.Println("Quote the current method signature with its owner and parameter types. Omit parameter names. Keep the * for Go pointer receivers.")
+			fmt.Println("For a named exported TypeScript function use 'find<T>(T)' in one project on 6.0.3 or 7.1.2. Use direct calls and named imports or re-exports.")
 			fmt.Println("Go also accepts package functions like 'Find(int)' or 'Map[T](T)' and defined types like 'type Store' (omit type parameters).")
 			fmt.Println("omform rename --root /absolute/worktree --allow-writes --trust-solution go.mod --file store.go --symbol '*Store.Get(string)' --new-name Lookup")
 			fmt.Println("omform rename --root /absolute/worktree --allow-writes --trust-solution tsconfig.json --file lib/formatter.ts --symbol 'Formatter.format(string, number)' --new-name render")
@@ -68,7 +69,7 @@ func showCLIHelp(args []string) error {
 	}
 	fmt.Print(`Usage: omform <command> [options]
 
-  rename             Rename a method, C# class, Go package function or Go defined type.
+  rename             Rename a method, C# class, Go or TypeScript function, or Go defined type.
   change-signature   Edit a C# method or append one Go parameter.
   undo               Restore the latest successful refactoring by operation ID.
   recover            Recover confirmed changes by recovery ID.

@@ -34,7 +34,7 @@ function rejectDynamic(project, sources, name, check) {
 
 // The API sees only the snapshot and the bundled standard library. The LSP
 // gets a disposable copy. Its edits must exactly match the API's references.
-export async function nativeRename(input, entry, file, symbol, newName, select, check, prepareEdits) {
+export async function nativeRename(input, entry, file, symbol, newName, {select, check, prepareEdits, functionRefs}) {
     const root = realpathSync(process.env.OMFORM_TS_STAGE);
     const path = name => {
         const p = resolve(root, name);
@@ -89,14 +89,20 @@ export async function nativeRename(input, entry, file, symbol, newName, select, 
                     !program.getSemanticDiagnostics().length && !program.getDeclarationDiagnostics().length,
                     position !== undefined ? "rename_conflict" : "typescript_diagnostics");
                 const source = program.getSourceFile(target);
-                const name = position === undefined ? select(source, symbol, syntax, tokens) : getTokenAtPosition(source, position);
+                const name = position === undefined ? select(source, symbol, syntax, tokens, SyntaxKind) : getTokenAtPosition(source, position);
                 if (position !== undefined) {
                     check(syntax.isIdentifier(name) && name.text === newName && name.getStart() === position &&
-                        syntax.isMethodDeclaration(name.parent), "rename_conflict");
+                        (syntax.isMethodDeclaration(name.parent) || syntax.isFunctionDeclaration(name.parent)), "rename_conflict");
                 }
                 check(project.checker.getSymbolAtLocation(name)?.declarations.length === 1, "ambiguous_target");
-                rejectDynamic(project, sources, name.text, check);
+
                 const groups = project.languageService.getReferencedSymbolsForNode(name, name.getStart());
+                if (syntax.isFunctionDeclaration(name.parent)) {
+                    check(file.endsWith(".ts"), "unsupported");
+                    const refs = functionRefs(groups.map(g => g.references.map(r => r.resolve())), name, sources, syntax);
+                    return {old: name.text, at: name.getStart(), sources, ...refs};
+                }
+                rejectDynamic(project, sources, name.text, check);
                 check(groups.length === 1, "ambiguous_target");
                 const hits = groups[0].references.map(ref => {
                     const node = ref.resolve();
@@ -110,16 +116,16 @@ export async function nativeRename(input, entry, file, symbol, newName, select, 
             }
         }
 
-        const {old, at, hits, sources} = inspect();
+        const {old, at, hits, sources, bindings} = inspect();
         check(isIdentifierText(newName) && old !== newName && newName !== "constructor", "invalid_name");
         for (const [f, text] of files) {
             mkdirSync(dirname(f), {recursive: true});
             writeFileSync(f, text, {flag: "wx"});
         }
-        await confirmRename(root, file, files, old, at, newName, hits, check);
+        await confirmRename(root, file, files, old, at, newName, hits, check, bindings);
         const {edits, position, expected} = prepareEdits(files, hits, target, at, old, newName, f => relative(root, f));
         const next = inspect(position);
-        check(next.old === newName && next.hits.every(h => expected.delete(h.f + ":" + h.at)) && !expected.size, "rename_conflict");
+        check(bindings === next.bindings && next.old === newName && next.hits.every(h => expected.delete(h.f + ":" + h.at)) && !expected.size, "rename_conflict");
         return {old, offset: Buffer.byteLength(input[file].slice(0, at)), edits,
             configs: [...configs].map(f => relative(root, f)), sources: [...sources].map(f => relative(root, f))};
     } finally {
@@ -127,15 +133,16 @@ export async function nativeRename(input, entry, file, symbol, newName, select, 
     }
 }
 
-async function confirmRename(root, file, files, old, at, newName, hits, check) {
+async function confirmRename(root, file, files, old, at, newName, hits, check, bindings) {
     const server = startServer(root, compiler, ["--lsp", "--stdio"], {
         timeout: 10000,
+        renameExports: !!bindings,
         // 7.1.2 can report cancellation after acknowledging shutdown and receiving exit.
         allowExit: (code, stderr) => code === 1 && stderr.trim() === "context canceled",
     });
     try {
         const init = await server.request("initialize", {processId: null, rootUri: server.uri(""),
-            capabilities: {textDocument: {rename: {prepareSupport: true}}}});
+            capabilities: {workspace: {configuration: !!bindings}, textDocument: {rename: {prepareSupport: true}}}});
         check(init.serverInfo?.version === version, "typescript_version");
         check((init.capabilities.positionEncoding ?? "utf-16") === "utf-16", "unsupported");
         server.notify("initialized", {});
