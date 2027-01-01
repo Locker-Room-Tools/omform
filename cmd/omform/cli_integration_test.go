@@ -169,8 +169,9 @@ func checkCLICSharp(t *testing.T, bin string) {
 			t.Fatal(err)
 		}
 		var first, second cliIntegrationReceipt
+		ctx := t.Context()
 		t.Run("session", func(t *testing.T) {
-			cmd := exec.CommandContext(t.Context(), bin, "serve", "--root", tree, "--trust-solution", scope, "--allow-writes", "--restore-from", t.TempDir())
+			cmd := exec.CommandContext(ctx, bin, "serve", "--root", tree, "--trust-solution", scope, "--allow-writes", "--restore-from", t.TempDir())
 			c := connect(t, &mcp.CommandTransport{Command: cmd})
 			text := call(t, c, "rename_symbol", `{"file":"Library/Measurements.cs","symbol":"Measurements.Measure(int, int)","new_name":"Compute"}`, "")
 			if json.Unmarshal([]byte(text), &first) != nil || first.ID == "" {
