@@ -39,7 +39,8 @@ Milestones describe outcomes independently of release numbers.
 | M26.1 · Prepared C# edits | Apply dependent edits in one verified restore-only MCP session and undo the latest edit. | Done · local candidate |
 | M27 · Agent workflow | Compare a fresh agent using the installed guide with ordinary tools on a real change. | Closed · paired comparison |
 | M28 · Public preview readiness | Verify clean installation, language limits and recovery from the public export. | Done · local rehearsal |
-| M29 · Public source preview | Build from source and verify a first refactoring and Undo. | In progress |
+| M29 · Public source preview | Build from source and verify a first refactoring and Undo. | Done |
+| M29.1 · Public development workflow | Document ticket and PR workflows and introduce Omform artwork. | Done |
 
 ## Following milestones
 
