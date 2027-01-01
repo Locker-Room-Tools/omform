@@ -114,7 +114,20 @@ function tokens(text) {
     return JSON.stringify(parts);
 }
 
+function isTypeDeclaration(node, syntax) {
+    return syntax.isInterfaceDeclaration(node) || syntax.isTypeAliasDeclaration(node);
+}
+
 function select(source, selector, syntax = ts, tokenize = tokens, kinds = ts.SyntaxKind, flags = ts.NodeFlags) {
+    if (selector.startsWith("type ")) {
+        const types = Array.from(source.statements).filter(node =>
+            isTypeDeclaration(node, syntax) && node.name.text === selector.slice(5));
+        if (!types.length) fail("symbol_not_found");
+        if (types.length !== 1) fail("ambiguous_target");
+        const modifiers = Array.from(types[0].modifiers ?? [], m => m.kind);
+        requireScope(modifiers.includes(kinds.ExportKeyword) && !modifiers.includes(kinds.DefaultKeyword), "unsupported");
+        return types[0].name;
+    }
     const generic = node => node.typeParameters ? "<" + Array.from(node.typeParameters, p => p.name.text).join(",") + ">" : "";
     const matches = [];
     const wanted = tokenize(selector);
@@ -162,7 +175,8 @@ function select(source, selector, syntax = ts, tokenize = tokens, kinds = ts.Syn
 
 // Compare complete compiler reference groups, including the aliases that must
 // stay untouched. Normalize positions by removing preceding renamed tokens.
-function functionRefs(groups, name, sources, syntax) {
+function exportRefs(groups, name, sources, syntax) {
+    const type = isTypeDeclaration(name.parent, syntax);
     const hits = [];
     const refs = [];
     const aliases = new Set();
@@ -176,8 +190,13 @@ function functionRefs(groups, name, sources, syntax) {
             const specifier = syntax.isImportSpecifier(p) || syntax.isExportSpecifier(p);
             const alias = specifier && p.propertyName && p.name === node;
             if (alias) aliases.add(node.text);
-            requireScope(specifier || (syntax.isCallExpression(p) && p.expression === node) ||
-                node === name, "unsupported");
+            if (type) {
+                requireScope(node === name || (syntax.isTypeReferenceNode(p) && p.typeName === node) ||
+                    (specifier && syntax.isTypeOnlyImportOrExportDeclaration(p)), "unsupported");
+            } else {
+                requireScope(specifier || (syntax.isCallExpression(p) && p.expression === node) ||
+                    node === name, "unsupported");
+            }
             requireScope(!alias || node.text !== name.text, "unsupported");
             const edit = node.text === name.text;
             if (edit) hits.push({f, at: node.getStart()});
@@ -241,7 +260,7 @@ async function rename({ files: input, entry, file, symbol, newName }) {
     const version = manifest === undefined ? "6.0.3" : tsVersion(manifest);
     if (version === "7.1.2") {
         const {nativeRename} = await import("./native.mjs");
-        return nativeRename(input, entry, file, symbol, newName, {select, check: requireScope, prepareEdits, functionRefs});
+        return nativeRename(input, entry, file, symbol, newName, {select, check: requireScope, prepareEdits, exportRefs, isTypeDeclaration});
     }
     ts = version === "3.9.7" ? require("typescript-3") : require("typescript");
     requireScope(version === ts.version, "typescript_version");
@@ -256,15 +275,16 @@ async function rename({ files: input, entry, file, symbol, newName }) {
     const binding = checker.getSymbolAtLocation(name);
     if (binding?.declarations?.length !== 1) fail("ambiguous_target");
     // Const aliases must stay local even when a barrel re-exports the binding.
-    const renameExports = ts.isFunctionDeclaration(name.parent);
-    const fn = renameExports || ts.isVariableDeclaration(name.parent);
-    if (fn) requireScope(!composite && file.endsWith(".ts") && version === "6.0.3", "unsupported");
+    const renameExports = ts.isFunctionDeclaration(name.parent) || isTypeDeclaration(name.parent, ts);
+    const topLevel = renameExports || ts.isVariableDeclaration(name.parent);
+    if (topLevel) requireScope(!composite && file.endsWith(".ts") && version === "6.0.3", "unsupported");
     else rejectDynamicCalls(ls.getProgram(), sources, name.text);
     function references(service, at) {
         const program = service.getProgram();
         const token = ts.getTokenAtPosition(program.getSourceFile(target), at);
+        requireScope(program.getTypeChecker().getSymbolAtLocation(token)?.declarations?.length === 1, "rename_conflict");
         const groups = service.findReferences(target, at) ?? [];
-        return functionRefs(groups.map(g => g.references.map(r =>
+        return exportRefs(groups.map(g => g.references.map(r =>
             ts.getTokenAtPosition(program.getSourceFile(r.fileName), r.textSpan.start))), token, sources, ts);
     }
     const locations = ls.findRenameLocations(target, name.getStart(), false, false, !renameExports);
@@ -273,15 +293,16 @@ async function rename({ files: input, entry, file, symbol, newName }) {
         requireScope(sources.has(fileName) && !prefixText && !suffixText && textSpan.length === name.text.length, "unsupported");
         return {f: fileName, at: textSpan.start};
     });
-    const before = fn && references(ls, name.getStart());
-    if (fn) {
+    const before = topLevel && references(ls, name.getStart());
+    if (topLevel) {
         const remaining = new Set(before.hits.map(h => h.f + ":" + h.at));
-        requireScope(hits.every(h => remaining.delete(h.f + ":" + h.at)) && !remaining.size, "unsupported");
+        requireScope(hits.every(h => remaining.delete(h.f + ":" + h.at)), "unsupported");
+        requireScope(!remaining.size, "rename_conflict");
     }
     const {edits, position, expected} = prepareEdits(files, hits, target, name.getStart(), name.text, newName, relative);
     let next;
     try { next = project(files, absolute(entry)).ls; } catch { fail("rename_conflict"); }
-    if (fn && references(next, position).bindings !== before.bindings) fail("rename_conflict");
+    if (topLevel && references(next, position).bindings !== before.bindings) fail("rename_conflict");
     const rebound = next.findRenameLocations(target, position, false, false, !renameExports);
     if (!rebound || rebound.some(l => !expected.delete(l.fileName + ":" + l.textSpan.start)) || expected.size)
         fail("rename_conflict");

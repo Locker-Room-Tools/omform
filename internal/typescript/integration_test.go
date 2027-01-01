@@ -187,3 +187,63 @@ func TestExportedConstRename(t *testing.T) {
 		}
 	}
 }
+
+func TestExportedTypeRename(t *testing.T) {
+	worker, err := filepath.Abs("../../engines/typescript/worker.cjs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const iface = "export interface Page<T=string> { items: T[] }"
+	const alias = "export type Page<T=string> = { items: T[] };"
+	const use = `import type {Page, Page as Local} from "./index"; export type Pair = [Page<number>, Local<string>];`
+	const barrel = `export type {Page} from "./lib";`
+	for _, version := range []string{"6.0.3", "7.1.2"} {
+		for _, tc := range []struct{ name, lib, consumer, reason string }{
+			{"interface", iface, use, ""},
+			{"alias", alias, use, ""},
+			{"merge", iface + iface, use, "ambiguous_target"},
+			{"namespace merge", iface + " export namespace Page { export type X = string; }", use, "ambiguous_target"},
+			{"value", alias + "export const Page=1;", use, "ambiguous_target"},
+			{"target value", alias + "export const Result=1;", use, "rename_conflict"},
+			{"target type", alias + "export type Result=string;", use, "rename_conflict"},
+			{"capture", iface, use + " export type Wrap<Result> = Page;", "rename_conflict"},
+			{"namespace", iface, `import type * as lib from "./lib"; export type P=lib.Page;`, "unsupported"},
+			{"ordinary import", alias, `import {Page} from "./lib"; export type P=Page;`, "unsupported"},
+			{"class", "export class Page<T> {}", use, "symbol_not_found"},
+		} {
+			t.Run(version+"/"+tc.name, func(t *testing.T) {
+				s := application.Snapshot{}
+				for path, body := range map[string]string{
+					"node_modules/typescript/package.json": `{"version":"` + version + `"}`,
+					"tsconfig.json":                        `{"compilerOptions":{"strict":true}}`,
+					"lib.ts":                               tc.lib,
+					"index.ts":                             barrel,
+					"use.ts":                               tc.consumer,
+					"other.ts":                             `export const Page="Page"; export const unrelated=Page;`,
+				} {
+					s[path] = application.Entry{Data: []byte(body)}
+				}
+				authorized := false
+				engine := Engine{Worker: worker, Authorize: func(configs, sources []string) error { authorized = true; return nil }}
+				engine.Bind(s)
+				changes, _, reason := engine.Rename(t.Context(), s, application.Rename{File: "lib.ts", Symbol: "type Page", NewName: "Result"})
+				if reason != tc.reason || authorized != (reason == "") || reason != "" && len(changes) != 0 {
+					t.Fatal(reason, authorized, changes)
+				}
+				if reason != "" {
+					return
+				}
+				want := map[string]string{"index.ts": barrel, "lib.ts": tc.lib, "use.ts": use}
+				for _, change := range changes {
+					if string(change.Data) != strings.ReplaceAll(want[change.Path], "Page", "Result") {
+						t.Fatal(change.Path, string(change.Data))
+					}
+					delete(want, change.Path)
+				}
+				if len(want) != 0 {
+					t.Fatal(want)
+				}
+			})
+		}
+	}
+}

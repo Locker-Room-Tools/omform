@@ -87,8 +87,9 @@ syntax. A successful edit still needs an independent build or test.
   for single projects. TypeScript 6.0.3 and 7.1.2 also support [exported
   function Rename](docs/install.md#typescript-functions) in one project,
   including arrows and named function expressions assigned to a single
-  exported const.
-  Linked files are unsupported.
+  exported const. Both versions support [interface and type alias
+  Rename](docs/install.md#typescript-interfaces-and-type-aliases) with
+  type-only imports and re-exports. Linked files are unsupported.
 - [Go method, function and type Rename and trailing parameter addition](docs/go-rename.md) in one trusted module, using
   cached dependencies and checking the default build plus `integration` when declared. Rename requires Go and gopls on PATH. Parameter addition needs only Go.
 - Undo covers the latest successful operation in a worktree. Keep the
